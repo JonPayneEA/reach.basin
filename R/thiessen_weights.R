@@ -23,7 +23,7 @@
 #'     \item{`notation`}{Station SUID (or integer index if not supplied).}
 #'     \item{`label`}{Station name, if present in `coords`.}
 #'     \item{`easting`, `northing`}{Gauge coordinates in EPSG:27700.}
-#'     \item{`thiessen_weight`}{Area proportion [0, 1]; sums to 1.}
+#'     \item{`thiessen_weight`}{Area proportion, 0 to 1; sums to 1.}
 #'   }
 #'
 #' @seealso [saar_adjusted_weights()], [gauge_to_catchment_weights()]
@@ -74,23 +74,26 @@ thiessen_weights <- function(coords, catchment) {
   ) * 0.1)
 
   voronoi_gc  <- sf::st_voronoi(sf::st_combine(pts), envelope = env)
-  voronoi_sfc <- sf::st_cast(voronoi_gc, "POLYGON")
+  voronoi_sfc <- sf::st_collection_extract(voronoi_gc, "POLYGON")
 
-  # Match each Voronoi tile back to the nearest gauge point
-  voronoi_sf <- sf::st_as_sf(data.frame(tile_id = seq_along(voronoi_sfc)),
+  # GEOS returns the tiles in no particular order, so each is matched to its gauge by
+  # location: a gauge is always the nearest point to the inside of its own tile.
+  inside      <- sf::st_point_on_surface(voronoi_sfc)
+  voronoi_sf <- sf::st_as_sf(data.frame(tile_id = sf::st_nearest_feature(inside, pts)),
                               geometry = voronoi_sfc,
                               crs = sf::st_crs(catchment))
+
+  sf::st_agr(voronoi_sf) <- "constant"
 
   # Clip to catchment
   catchment_union <- sf::st_union(catchment)
   clipped <- sf::st_intersection(voronoi_sf, catchment_union)
 
-  # st_voronoi returns tiles in the order of the input points
-  # (guaranteed by GEOS ≥ 3.6), so tile_id == row index in pts.
-
   # --- area weights -----------------------------------------------------------
-  total_area <- sum(sf::st_area(clipped))
-  clipped$thiessen_weight <- as.numeric(sf::st_area(clipped) / total_area)
+  # A gauge whose tile misses the catchment has no clipped tile, so its weight stays 0.
+  tile_area <- as.numeric(sf::st_area(clipped))
+  weight    <- numeric(nrow(pts))
+  weight[clipped$tile_id] <- tile_area / sum(tile_area)
 
   # --- build output data.frame ------------------------------------------------
   coords_bng <- sf::st_transform(pts, crs = 27700)
@@ -101,7 +104,7 @@ thiessen_weights <- function(coords, catchment) {
                       else seq_len(nrow(pts)),
     easting         = xy[, "X"],
     northing        = xy[, "Y"],
-    thiessen_weight = clipped$thiessen_weight[order(clipped$tile_id)],
+    thiessen_weight = weight,
     stringsAsFactors = FALSE
   )
 

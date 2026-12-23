@@ -13,7 +13,7 @@ test_that("catchment_overlap_matrix returns list with matrix and flagged", {
   expect_type(result, "list")
   expect_true(all(c("matrix", "flagged") %in% names(result)))
   expect_equal(dim(result$matrix), c(2L, 2L))
-  expect_equal(diag(result$matrix), c(1, 1))
+  expect_equal(diag(result$matrix), c(A = 1, B = 1))
 })
 
 test_that("catchment_overlap_matrix flags overlapping pair", {

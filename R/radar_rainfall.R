@@ -75,7 +75,8 @@ load_nc_stack <- function(files, var_name, expected_layers = NULL,
   })
 
   # Concatenate all layers
-  do.call(terra::c, rasters)
+  # terra exports no c(); its method for SpatRaster is found by the base generic.
+  do.call(c, rasters)
 }
 
 
@@ -97,6 +98,9 @@ load_nc_stack <- function(files, var_name, expected_layers = NULL,
       call. = FALSE
     )
   }
+
+  # Files of one product repeat their layer names, which exact_extract() refuses.
+  names(stack) <- paste0("step_", seq_len(terra::nlyr(stack)))
 
   catch_reproj <- sf::st_transform(catchment, crs = terra::crs(stack))
 

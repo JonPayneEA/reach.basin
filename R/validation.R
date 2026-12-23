@@ -16,7 +16,7 @@
 #'
 #' @return A named list with elements:
 #'   \describe{
-#'     \item{`csi`}{Critical Success Index: TP / (TP + FP + FN).  Range [0, 1];
+#'     \item{`csi`}{Critical Success Index: TP / (TP + FP + FN).  Range 0 to 1;
 #'       1 is perfect.}
 #'     \item{`hit_rate`}{Probability of Detection: TP / (TP + FN).}
 #'     \item{`false_alarm_ratio`}{False Alarm Ratio: FP / (TP + FP).}

@@ -271,3 +271,20 @@ test_that("extract_moses_pe: accepts pre-loaded SpatRaster", {
   expect_equal(nrow(result), 3L)
   expect_true("areal_pe_mm" %in% names(result))
 })
+
+test_that("extract_radar_rainfall: two files keep their values in file order", {
+  skip_if_not_installed("terra")
+  skip_if_not_installed("exactextractr")
+
+  catchment <- make_test_catchment()
+  # Files are read in name order, so they are given names that sort by date.
+  f1 <- file.path(tempdir(), "h19_20240101.nc")
+  f2 <- file.path(tempdir(), "h19_20240102.nc")
+  file.rename(make_test_nc(n_layers = 2L, seed = 1L), f1)
+  file.rename(make_test_nc(n_layers = 2L, seed = 2L), f2)
+  on.exit(unlink(c(f1, f2)))
+  # The grid's four cells cover the catchment exactly, so its mean is the layer's mean.
+  expected <- c(colMeans(terra::values(terra::rast(f1))), colMeans(terra::values(terra::rast(f2))))
+  result <- suppressWarnings(extract_radar_rainfall(catchment, c(f2, f1)))
+  expect_equal(result$areal_rainfall_mm, unname(expected), tolerance = 1e-5)
+})

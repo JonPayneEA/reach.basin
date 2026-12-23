@@ -148,9 +148,9 @@ extract_catchment_attrs <- function(catchment,
 #'   \describe{
 #'     \item{`area_km2`}{Catchment area (km²).}
 #'     \item{`saar`}{Standard Average Annual Rainfall, 1961–1990 (mm/year).}
-#'     \item{`farl`}{Flood Attenuation by Reservoirs and Lakes index [0, 1].
+#'     \item{`farl`}{Flood Attenuation by Reservoirs and Lakes index, 0 to 1.
 #'       Use 1 for catchments with no significant reservoir influence.}
-#'     \item{`bfihost`}{Baseflow index from HOST soils [0, 1].}
+#'     \item{`bfihost`}{Baseflow index from HOST soils, 0 to 1.}
 #'   }
 #'
 #' @return Numeric. QMED estimate in m³/s.

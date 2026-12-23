@@ -63,3 +63,23 @@ test_that("thiessen_weights accepts long/lat input and reprojects", {
   result <- thiessen_weights(gauges_latlong, catchment)
   expect_equal(sum(result$thiessen_weight), 1, tolerance = 1e-6)
 })
+
+test_that("each weight belongs to its own gauge", {
+  # The share of a fine grid nearest to each gauge, which is what a Thiessen weight is.
+  # Gauges run against the order the tiles come back in, so a mix-up shows.
+  catchment <- make_test_catchment()
+  gauges <- data.frame(
+    notation = c("NE", "SW", "Centre", "NW", "S"),
+    easting  = c(354000, 346000, 350500, 347000, 351000),
+    northing = c(284000, 276000, 280500, 283500, 275500)
+  )
+  grid <- expand.grid(x = seq(345025, 354975, 50), y = seq(275025, 284975, 50))
+  distance <- sapply(seq_len(nrow(gauges)), function(i) {
+    (grid$x - gauges$easting[i])^2 + (grid$y - gauges$northing[i])^2
+  })
+  expected <- tabulate(max.col(-distance), nrow(gauges)) / nrow(grid)
+
+  result <- thiessen_weights(gauges, catchment)
+  expect_equal(result$notation, gauges$notation)
+  expect_equal(result$thiessen_weight, expected, tolerance = 0.005)
+})
