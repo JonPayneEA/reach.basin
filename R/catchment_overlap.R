@@ -9,7 +9,7 @@
 #' @param registry  An sf object with one row per catchment.  Must have a
 #'   column that uniquely identifies each catchment; by default the function
 #'   looks for `notation`, then `id`, then falls back to row numbers.
-#' @param threshold  Numeric [0, 1].  Pairs where the smaller catchment's
+#' @param threshold  Number from 0 to 1.  Pairs where the smaller catchment's
 #'   overlap with the larger exceeds this proportion are flagged.  Default
 #'   `0.5` (50 %).
 #' @param id_col  Character.  Name of the column in `registry` used as the

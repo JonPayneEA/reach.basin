@@ -12,7 +12,7 @@
 #'   \describe{
 #'     \item{`elevation`}{Elevation above OD (metres).}
 #'     \item{`area_fraction`}{Cumulative fraction of catchment area at or above
-#'       this elevation, in [0, 1].}
+#'       this elevation, from 0 to 1.}
 #'   }
 #' @param gauges  Optional data.frame with columns `elevation` and (optionally)
 #'   `notation` (used as point labels).  If `NULL` (default) no gauge points

@@ -13,7 +13,7 @@
 #'   `elevation` column (metres above OD).
 #' @param hypsometric_data  A data.frame with columns `elevation` (metres
 #'   above OD) and `area_fraction` (cumulative fraction of catchment area at
-#'   or above that elevation, in [0, 1]).  Typically derived from a DEM using
+#'   or above that elevation, from 0 to 1).  Typically derived from a DEM using
 #'   `whitebox` or equivalent.
 #'
 #' @return A data.frame with columns `notation` and `elevation_weight`.  Weights
@@ -71,7 +71,7 @@ elevation_weights <- function(gauges, hypsometric_data) {
 
   total <- sum(band_fracs)
   if (total == 0) {
-    stop("All elevation bands have zero area — check that gauge elevations overlap the hypsometric curve.", call. = FALSE)
+    stop("All elevation bands have zero area - check that gauge elevations overlap the hypsometric curve.", call. = FALSE)
   }
 
   data.frame(
