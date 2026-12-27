@@ -2,51 +2,35 @@
 % Please edit documentation in R/saar.R
 \name{saar_adjusted_weights}
 \alias{saar_adjusted_weights}
-\title{Build a three-method gauge weight table using SAAR adjustment}
+\title{Adjust gauge weights by SAAR}
 \usage{
 saar_adjusted_weights(thiessen_w, gauge_saar, catchment_saar)
 }
 \arguments{
-\item{thiessen_w}{data.frame from \code{\link[=thiessen_weights]{thiessen_weights()}}; must contain
-\code{notation} and \code{thiessen_weight} columns.}
+\item{thiessen_w}{A \link{FlodeGaugeWeights} object from \code{\link[=thiessen_weights]{thiessen_weights()}}.}
 
 \item{gauge_saar}{data.frame from \code{\link[=saar_at_gauges]{saar_at_gauges()}}; must contain
-\code{notation} and \code{saar} columns.}
+\code{notation} and \code{saar} columns.  Every gauge with a weight needs a value.}
 
 \item{catchment_saar}{Numeric.  Mean SAAR (mm/year) for the whole
-catchment.  Required for the SAAR-adjusted method but not used in the
-current calculation — retained for parity with the operational script §7
-interface and for future rescaling variants.}
+catchment.  Checked but not used in the calculation: it is kept for parity
+with the operational script's interface.}
 }
 \value{
-A data.frame with columns \code{notation}, \code{thiessen_weight},
-\code{saar_adjusted}, and \code{saar_adjusted_rescaled}.
+A \link{FlodeGaugeWeights} object, in the order of \code{thiessen_w}.
 }
 \description{
-Takes Thiessen area weights and per-gauge SAAR values and returns a table
-with three weighting schemes side-by-side so they can be compared directly:
+Multiplies each gauge's weight by its long-term average rainfall (SAAR) and scales
+the result to sum to 1.
 }
 \details{
-\tabular{ll}{
-   Column \tab Method \cr
-   \code{thiessen_weight} \tab Unmodified Voronoi area proportion \cr
-   \code{saar_adjusted} \tab Thiessen weight × gauge SAAR, normalised to sum to 1 \cr
-   \code{saar_adjusted_rescaled} \tab \code{saar_adjusted} re-normalised to exactly 1 (floating-point safe) \cr
-}
-
-
-The two SAAR-adjusted columns will normally be identical; \code{saar_adjusted_rescaled}
-guards against floating-point residuals accumulating in downstream code.
+\code{as.data.frame()} on the result sets the methods side by side: \code{thiessen_weight} is
+the weight going in, \code{saar} the gauge's average, and \code{weight} the adjusted weight.
 }
 \examples{
-\dontrun{
-catchment   <- load_catchment("wye.shp")
-gauges      <- reach.io::find_stations(names = "wye")
-tw          <- thiessen_weights(gauges, catchment)
-saar_grid   <- sf::st_read("haduk_saar.gpkg")
-gs          <- saar_at_gauges(gauges, saar_grid)
-weight_tbl  <- saar_adjusted_weights(tw, gs, catchment_saar = 1150)
-}
+w <- FlodeGaugeWeights(c(A = 0.5, B = 0.5), method = "thiessen")
+saar <- data.frame(notation = c("A", "B"), saar = c(900, 1100))
+saar_adjusted_weights(w, saar, catchment_saar = 1000)   # A 0.45, B 0.55
 
 }
 \seealso{

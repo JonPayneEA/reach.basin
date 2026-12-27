@@ -16,20 +16,18 @@
 #'   or above that elevation, from 0 to 1).  Typically derived from a DEM using
 #'   `whitebox` or equivalent.
 #'
-#' @return A data.frame with columns `notation` and `elevation_weight`.  Weights
-#'   sum to 1.
+#' @return A [FlodeGaugeWeights] object: a numeric vector named by gauge, lowest gauge
+#'   first, summing to 1. Its `gauges` hold `notation` and `elevation`.
 #'
 #' @seealso [gauge_to_catchment_weights()], [plot_hypsometric_curve()]
 #'
 #' @examples
-#' \dontrun{
 #' hyps <- data.frame(
 #'   elevation     = c(100, 200, 300, 400, 500),
 #'   area_fraction = c(1.0, 0.75, 0.50, 0.25, 0.0)
 #' )
 #' gauges <- data.frame(notation = c("A", "B"), elevation = c(150, 350))
 #' elevation_weights(gauges, hyps)
-#' }
 #'
 #' @export
 elevation_weights <- function(gauges, hypsometric_data) {
@@ -74,10 +72,11 @@ elevation_weights <- function(gauges, hypsometric_data) {
     stop("All elevation bands have zero area - check that gauge elevations overlap the hypsometric curve.", call. = FALSE)
   }
 
-  data.frame(
-    notation         = g$notation,
-    elevation_weight = band_fracs / total,
-    stringsAsFactors = FALSE
+  FlodeGaugeWeights(
+    stats::setNames(band_fracs / total, g$notation),
+    method = "elevation",
+    gauges = data.frame(notation = as.character(g$notation), elevation = elev,
+                        stringsAsFactors = FALSE)
   )
 }
 
@@ -85,13 +84,14 @@ elevation_weights <- function(gauges, hypsometric_data) {
 #' Compute catchment-area weights for gauges (unified interface)
 #'
 #' A single entry point that dispatches to the appropriate weighting method and
-#' returns a consistent named numeric vector.  Callers can swap methods without
-#' changing any downstream code.
+#' returns the same kind of object.  Callers can swap methods without changing any
+#' downstream code.
 #'
 #' @param gauges  An sf POINT object or data.frame with coordinate columns.
 #'   Must contain a `notation` column.  For `method = "elevation"`, must also
 #'   contain an `elevation` column.
-#' @param catchment  An sf polygon object from [load_catchment()].
+#' @param catchment  An sf polygon object from [load_catchment()], or a data.frame of
+#'   the boundary's corners, as for [thiessen_weights()].
 #' @param method  Character.  One of:
 #'   \describe{
 #'     \item{`"thiessen"`}{Voronoi area weights via [thiessen_weights()].}
@@ -103,8 +103,7 @@ elevation_weights <- function(gauges, hypsometric_data) {
 #'   (`hypsometric_data` for `method = "elevation"`; `decay_exp` for
 #'   `method = "distance_decay"`).
 #'
-#' @return A named numeric vector of weights (names = `notation` values).
-#'   Weights sum to 1.
+#' @return A [FlodeGaugeWeights] object: a numeric vector named by gauge, summing to 1.
 #'
 #' @seealso [thiessen_weights()], [elevation_weights()]
 #'
@@ -131,25 +130,17 @@ gauge_to_catchment_weights <- function(gauges, catchment, method = "thiessen", .
 
   dots <- list(...)
 
-  w <- switch(method,
-    thiessen = {
-      df <- thiessen_weights(gauges, catchment)
-      stats::setNames(df$thiessen_weight, df$notation)
-    },
+  switch(method,
+    thiessen = thiessen_weights(gauges, catchment),
     elevation = {
       if (!"hypsometric_data" %in% names(dots)) {
         stop("method = 'elevation' requires a 'hypsometric_data' argument.", call. = FALSE)
       }
-      df <- elevation_weights(gauges, dots$hypsometric_data)
-      stats::setNames(df$elevation_weight, df$notation)
+      elevation_weights(gauges, dots$hypsometric_data)
     },
-    distance_decay = {
-      decay_exp <- dots$decay_exp %||% 2
-      .distance_decay_weights(gauges, catchment, decay_exp = decay_exp)
-    }
+    distance_decay = .distance_decay_weights(gauges, catchment,
+                                             decay_exp = dots$decay_exp %||% 2)
   )
-
-  w / sum(w)  # normalise (guard against floating-point drift)
 }
 
 
@@ -157,6 +148,7 @@ gauge_to_catchment_weights <- function(gauges, catchment, method = "thiessen", .
 #' @keywords internal
 #' @noRd
 .distance_decay_weights <- function(gauges, catchment, decay_exp = 2) {
+  catchment <- as_catchment_sf(catchment)
   pts     <- as_sf_points(gauges, crs = sf::st_crs(catchment))
   centroid <- sf::st_centroid(sf::st_union(catchment))
 
@@ -164,6 +156,6 @@ gauge_to_catchment_weights <- function(gauges, catchment, method = "thiessen", .
   dists[dists == 0] <- 1e-6  # avoid division by zero
 
   raw_w <- 1 / dists^decay_exp
-  notation <- if ("notation" %in% names(gauges)) gauges$notation else seq_len(nrow(pts))
-  stats::setNames(raw_w / sum(raw_w), notation)
+  FlodeGaugeWeights(stats::setNames(raw_w / sum(raw_w), .gauge_names(gauges)),
+                    method = "distance decay")
 }

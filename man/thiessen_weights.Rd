@@ -10,43 +10,40 @@ thiessen_weights(coords, catchment)
 \item{coords}{An sf POINT object, or a data.frame / data.table with
 coordinate columns (\code{easting}/\code{northing} in EPSG:27700, or \code{long}/\code{lat}
 in EPSG:4326).  Typically the output of \code{reach.io::find_stations()}.
-Must contain a \code{notation} column (station SUID) used as the gauge
-identifier in the output; if absent, a sequential integer id is added.}
+A \code{notation} column (station SUID) names the gauges; if absent, they are
+numbered in order.}
 
-\item{catchment}{An sf polygon object, e.g. from \code{\link[=load_catchment]{load_catchment()}}.}
+\item{catchment}{An sf polygon object, e.g. from \code{\link[=load_catchment]{load_catchment()}}, or a
+data.frame with columns \code{x} and \code{y}: the corners of the boundary in order, in
+metres on British National Grid, as \code{reach.forcing::read_boundary()} gives.}
 }
 \value{
-A data.frame with one row per gauge and columns:
-\describe{
-\item{\code{notation}}{Station SUID (or integer index if not supplied).}
-\item{\code{label}}{Station name, if present in \code{coords}.}
-\item{\code{easting}, \code{northing}}{Gauge coordinates in EPSG:27700.}
-\item{\code{thiessen_weight}}{Area proportion, 0 to 1; sums to 1.}
-}
+A \link{FlodeGaugeWeights} object: a numeric vector named by gauge, in the order
+given, summing to 1. Its \code{gauges} hold \code{notation}, \code{label} if present, and
+\code{easting} and \code{northing} in EPSG:27700.
 }
 \description{
-Constructs Voronoi polygons from gauge locations, clips them to the
-catchment boundary, and returns the proportion of catchment area attributed
-to each gauge.  This replaces the three-step workflow previously done with
-\code{mappER::teeSun()}, \code{mappER::intersectPoly()}, and \code{mappER::gaugeProp()}.
+Each gauge's weight is the share of the catchment that lies nearer to it than to
+any other gauge. The shares are exact: Voronoi polygons are drawn around the
+gauges and clipped to the catchment.
 }
 \details{
-Unlike the old \code{mappER} functions, this implementation:
-\itemize{
-\item Handles MULTIPOLYGON catchments via \code{\link[sf:st_cast]{sf::st_cast()}} before intersecting.
-\item \strong{Errors} if any gauge falls outside the catchment bounding box, rather
-than silently assigning a zero weight, which caused hard-to-trace errors
-in operational workflows.
-}
+A gauge outside the catchment counts, because it can still be the nearest one to
+part of it. A gauge that is never the nearest gets a weight of 0, with a message
+that names it: check its coordinates if that is a surprise.
+
+To redraw the polygons over only some of the gauges, such as those reporting in a
+storm, pass only those gauges.
 }
 \examples{
-\dontrun{
-catchment <- load_catchment("wye_catchment.shp")
-gauges    <- reach.io::find_stations(names = "wye")
-weights   <- thiessen_weights(gauges, catchment)
-}
+# A catchment 10 km square. The gauges' halfway line is at x = 2000, so they take
+# 0.2 and 0.8 of it.
+square <- data.frame(x = c(0, 10000, 10000, 0), y = c(0, 0, 10000, 10000))
+gauges <- data.frame(notation = c("A", "B"), easting = c(0, 4000), northing = 5000)
+thiessen_weights(gauges, square)
 
 }
 \seealso{
-\code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}}, \code{\link[=gauge_to_catchment_weights]{gauge_to_catchment_weights()}}
+\code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}}, \code{\link[=gauge_to_catchment_weights]{gauge_to_catchment_weights()}}.
+\code{reach.forcing::areal_rainfall()} applies the weights.
 }

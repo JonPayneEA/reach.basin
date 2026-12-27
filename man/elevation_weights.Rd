@@ -16,8 +16,8 @@ or above that elevation, from 0 to 1).  Typically derived from a DEM using
 \code{whitebox} or equivalent.}
 }
 \value{
-A data.frame with columns \code{notation} and \code{elevation_weight}.  Weights
-sum to 1.
+A \link{FlodeGaugeWeights} object: a numeric vector named by gauge, lowest gauge
+first, summing to 1. Its \code{gauges} hold \code{notation} and \code{elevation}.
 }
 \description{
 Uses a hypsometric curve (area–elevation relationship) to assign each gauge
@@ -31,14 +31,12 @@ Each band's area fraction is read from the hypsometric curve by linear
 interpolation.
 }
 \examples{
-\dontrun{
 hyps <- data.frame(
   elevation     = c(100, 200, 300, 400, 500),
   area_fraction = c(1.0, 0.75, 0.50, 0.25, 0.0)
 )
 gauges <- data.frame(notation = c("A", "B"), elevation = c(150, 350))
 elevation_weights(gauges, hyps)
-}
 
 }
 \seealso{

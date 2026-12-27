@@ -1,11 +1,13 @@
-test_that("thiessen_weights returns one row per gauge", {
+test_that("thiessen_weights returns one weight per gauge, with its details", {
   catchment <- make_test_catchment()
   gauges    <- make_test_gauges()
 
   result <- thiessen_weights(gauges, catchment)
 
-  expect_s3_class(result, "data.frame")
-  expect_equal(nrow(result), nrow(gauges))
+  expect_true(S7::S7_inherits(result, FlodeGaugeWeights))
+  expect_named(result, gauges$notation)
+  expect_equal(as.data.frame(result)$easting, gauges$easting)
+  expect_equal(as.data.frame(result)$label, gauges$label)
 })
 
 test_that("thiessen_weights sums to 1 (within floating-point tolerance)", {
@@ -14,23 +16,49 @@ test_that("thiessen_weights sums to 1 (within floating-point tolerance)", {
 
   result <- thiessen_weights(gauges, catchment)
 
-  expect_equal(sum(result$thiessen_weight), 1, tolerance = 1e-6)
+  expect_equal(sum(result), 1, tolerance = 1e-6)
 })
 
-test_that("thiessen_weights errors when gauge is outside catchment bbox", {
-  catchment <- make_test_catchment()
+# A 10 km square from 0 to 10,000 m, given as its corners. Each expected weight below comes
+# from where the halfway lines between gauges cut it.
+square <- data.frame(x = c(0, 10000, 10000, 0), y = c(0, 0, 10000, 10000))
+at <- function(id, x, y = 5000) data.frame(notation = id, easting = x, northing = y)
 
-  gauges_outside <- data.frame(
-    notation = c("G1", "G_OUT"),
-    easting  = c(347000, 999999),   # G_OUT is far outside
-    northing = c(277000, 999999),
-    stringsAsFactors = FALSE
-  )
+test_that("the shares are exact, whatever the gauges' arrangement", {
+  # Halfway at x = 2000.
+  expect_equal(thiessen_weights(at(c("A", "B"), c(0, 4000)), square)[], c(A = 0.2, B = 0.8))
+  # The quarter centres.
+  four <- at(1:4, c(2500, 7500, 2500, 7500), c(2500, 2500, 7500, 7500))
+  expect_equal(as.numeric(thiessen_weights(four, square)), rep(0.25, 4))
+  # y = 5000 cuts this closed triangle into 3/4 and 1/4 of its area.
+  triangle <- data.frame(x = c(0, 10000, 0, 0), y = c(0, 0, 10000, 0))
+  w <- thiessen_weights(at(c("A", "B"), 2500, c(2500, 7500)), triangle)
+  expect_equal(w[], c(A = 0.75, B = 0.25))
+  # One gauge has it all.
+  expect_equal(thiessen_weights(at("A", 1), square)[], c(A = 1))
+})
 
-  expect_error(
-    thiessen_weights(gauges_outside, catchment),
-    "outside the catchment bounding box"
-  )
+test_that("a gauge outside the catchment counts when it is the nearest", {
+  # Halfway at x = 1000, though the gauge is 2 km outside.
+  expect_equal(thiessen_weights(at(c("out", "in"), c(-2000, 4000)), square)[],
+               c(out = 0.1, "in" = 0.9))
+  # Halfway at x = -1000: never the nearest, so no weight, and it says so.
+  expect_message(w <- thiessen_weights(at(c("far", "in"), c(-6000, 4000)), square),
+                 "No weight for far")
+  expect_equal(w[], c(far = 0, "in" = 1))
+})
+
+test_that("passing only the gauges reporting redraws the polygons", {
+  g <- at(c("A", "B", "C"), c(2000, 5000, 8000))
+  # All three: halfway at 3500 and 6500. Without B, A and C meet at 5000.
+  expect_equal(as.numeric(thiessen_weights(g, square)), c(0.35, 0.3, 0.35))
+  expect_equal(thiessen_weights(g[c(1, 3), ], square)[], c(A = 0.5, C = 0.5))
+})
+
+test_that("bad inputs are refused", {
+  expect_error(thiessen_weights(at(c("A", "A"), c(1, 2)), square), "repeated: A")
+  expect_error(thiessen_weights(at("A", 1), square[1:2, ]), "three corners")
+  expect_error(thiessen_weights(at("A", 1), list(1)), "sf polygon")
 })
 
 test_that("thiessen_weights accepts sf POINT input", {
@@ -40,8 +68,8 @@ test_that("thiessen_weights accepts sf POINT input", {
   pts <- sf::st_as_sf(gauges, coords = c("easting", "northing"), crs = 27700)
   result <- thiessen_weights(pts, catchment)
 
-  expect_equal(nrow(result), 3L)
-  expect_equal(sum(result$thiessen_weight), 1, tolerance = 1e-6)
+  expect_length(result, 3L)
+  expect_equal(sum(result), 1, tolerance = 1e-6)
 })
 
 test_that("thiessen_weights accepts long/lat input and reprojects", {
@@ -61,7 +89,7 @@ test_that("thiessen_weights accepts long/lat input and reprojects", {
   )
 
   result <- thiessen_weights(gauges_latlong, catchment)
-  expect_equal(sum(result$thiessen_weight), 1, tolerance = 1e-6)
+  expect_equal(sum(result), 1, tolerance = 1e-6)
 })
 
 test_that("each weight belongs to its own gauge", {
@@ -80,6 +108,6 @@ test_that("each weight belongs to its own gauge", {
   expected <- tabulate(max.col(-distance), nrow(gauges)) / nrow(grid)
 
   result <- thiessen_weights(gauges, catchment)
-  expect_equal(result$notation, gauges$notation)
-  expect_equal(result$thiessen_weight, expected, tolerance = 0.005)
+  expect_named(result, gauges$notation)
+  expect_equal(as.numeric(result), expected, tolerance = 0.005)
 })

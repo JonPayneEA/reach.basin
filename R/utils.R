@@ -45,6 +45,28 @@ as_sf_points <- function(x, crs = NULL) {
 }
 
 
+# The catchment as sf: itself, or built from a data.frame of its corners, `x` and `y`,
+# in metres on British National Grid.
+as_catchment_sf <- function(x) {
+  if (inherits(x, c("sf", "sfc"))) return(x)
+  if (!is.data.frame(x) || !all(c("x", "y") %in% names(x))) {
+    stop("catchment must be an sf polygon, or a data.frame of its corners with columns x and y.",
+         call. = FALSE)
+  }
+  ring <- cbind(as.numeric(x$x), as.numeric(x$y))
+  if (nrow(ring) < 3L || any(!is.finite(ring))) {
+    stop("catchment needs at least three corners, with no missing coordinates.", call. = FALSE)
+  }
+  if (any(ring[1L, ] != ring[nrow(ring), ])) ring <- rbind(ring, ring[1L, ])
+  sf::st_make_valid(sf::st_sfc(sf::st_polygon(list(ring)), crs = 27700))
+}
+
+# The gauges' names: `notation`, or their numbers in order.
+.gauge_names <- function(x) {
+  as.character(if ("notation" %in% names(x)) x$notation else seq_len(nrow(x)))
+}
+
+
 #' @keywords internal
 #' @noRd
 #'

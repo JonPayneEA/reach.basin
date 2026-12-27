@@ -1,53 +1,26 @@
-test_that("saar_adjusted_weights returns three weight columns", {
-  thiessen_w <- data.frame(
-    notation        = c("G1", "G2", "G3"),
-    thiessen_weight = c(0.4, 0.35, 0.25),
-    stringsAsFactors = FALSE
-  )
-  gauge_saar <- data.frame(
-    notation = c("G1", "G2", "G3"),
-    saar     = c(1100, 1200, 1050),
-    stringsAsFactors = FALSE
-  )
+saar_table <- function(id, saar) data.frame(notation = id, saar = saar)
 
-  result <- saar_adjusted_weights(thiessen_w, gauge_saar, catchment_saar = 1120)
-
-  expect_s3_class(result, "data.frame")
-  expect_equal(nrow(result), 3L)
-  expect_true(all(c("notation", "thiessen_weight", "saar_adjusted",
-                    "saar_adjusted_rescaled") %in% names(result)))
+test_that("each weight is scaled by its gauge's SAAR, and the set sums to 1", {
+  w <- FlodeGaugeWeights(c(A = 0.6, B = 0.4), method = "thiessen")
+  # 0.6 x 900 = 540 and 0.4 x 1100 = 440, of 980. The table's order does not matter.
+  out <- saar_adjusted_weights(w, saar_table(c("B", "A"), c(1100, 900)), catchment_saar = 1000)
+  expect_equal(out[], c(A = 540, B = 440) / 980)
+  expect_identical(out@method, "thiessen, SAAR-adjusted")
+  side_by_side <- as.data.frame(out)
+  expect_equal(side_by_side$thiessen_weight, c(0.6, 0.4))
+  expect_equal(side_by_side$saar, c(900, 1100))
 })
 
-test_that("saar_adjusted_weights: both adjusted columns sum to 1", {
-  thiessen_w <- data.frame(
-    notation        = c("G1", "G2", "G3"),
-    thiessen_weight = c(0.4, 0.35, 0.25)
-  )
-  gauge_saar <- data.frame(
-    notation = c("G1", "G2", "G3"),
-    saar     = c(1100, 1200, 1050)
-  )
-  result <- saar_adjusted_weights(thiessen_w, gauge_saar, catchment_saar = 1120)
-
-  expect_equal(sum(result$saar_adjusted),          1, tolerance = 1e-6)
-  expect_equal(sum(result$saar_adjusted_rescaled), 1, tolerance = 1e-9)
+test_that("a gauge with a weight needs a SAAR value, one without does not", {
+  w <- FlodeGaugeWeights(c(A = 0.5, B = 0.5, C = 0), method = "thiessen")
+  expect_error(saar_adjusted_weights(w, saar_table("A", 900), 1000), "No SAAR value for: B")
+  out <- saar_adjusted_weights(w, saar_table(c("A", "B"), 900), 1000)
+  expect_equal(out[], c(A = 0.5, B = 0.5, C = 0))
 })
 
-test_that("saar_adjusted_weights errors on missing columns", {
-  expect_error(
-    saar_adjusted_weights(
-      data.frame(notation = "G1", weight = 1),
-      data.frame(notation = "G1", saar = 1000),
-      catchment_saar = 1000
-    ),
-    "thiessen_w is missing columns"
-  )
-})
-
-test_that("saar_adjusted_weights: thiessen_weight column is unchanged", {
-  tw <- data.frame(notation = c("A", "B"), thiessen_weight = c(0.6, 0.4))
-  gs <- data.frame(notation = c("A", "B"), saar = c(900, 1100))
-  result <- saar_adjusted_weights(tw, gs, catchment_saar = 1000)
-
-  expect_equal(result$thiessen_weight, c(0.6, 0.4))
+test_that("saar_adjusted_weights refuses the wrong inputs", {
+  w <- FlodeGaugeWeights(c(A = 1), method = "thiessen")
+  expect_error(saar_adjusted_weights(data.frame(notation = "A"), saar_table("A", 1), 1),
+               "thiessen_weights\\(\\)")
+  expect_error(saar_adjusted_weights(w, data.frame(notation = "A"), 1), "missing columns: saar")
 })

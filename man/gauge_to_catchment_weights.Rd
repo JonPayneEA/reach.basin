@@ -11,7 +11,8 @@ gauge_to_catchment_weights(gauges, catchment, method = "thiessen", ...)
 Must contain a \code{notation} column.  For \code{method = "elevation"}, must also
 contain an \code{elevation} column.}
 
-\item{catchment}{An sf polygon object from \code{\link[=load_catchment]{load_catchment()}}.}
+\item{catchment}{An sf polygon object from \code{\link[=load_catchment]{load_catchment()}}, or a data.frame of
+the boundary's corners, as for \code{\link[=thiessen_weights]{thiessen_weights()}}.}
 
 \item{method}{Character.  One of:
 \describe{
@@ -26,13 +27,12 @@ Requires the \code{hypsometric_data} argument.}
 \code{method = "distance_decay"}).}
 }
 \value{
-A named numeric vector of weights (names = \code{notation} values).
-Weights sum to 1.
+A \link{FlodeGaugeWeights} object: a numeric vector named by gauge, summing to 1.
 }
 \description{
 A single entry point that dispatches to the appropriate weighting method and
-returns a consistent named numeric vector.  Callers can swap methods without
-changing any downstream code.
+returns the same kind of object.  Callers can swap methods without changing any
+downstream code.
 }
 \examples{
 \dontrun{
