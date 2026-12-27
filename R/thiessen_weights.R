@@ -1,116 +1,78 @@
 #' Compute Thiessen (Voronoi) areal weights for rain gauges within a catchment
 #'
-#' Constructs Voronoi polygons from gauge locations, clips them to the
-#' catchment boundary, and returns the proportion of catchment area attributed
-#' to each gauge.  This replaces the three-step workflow previously done with
-#' `mappER::teeSun()`, `mappER::intersectPoly()`, and `mappER::gaugeProp()`.
+#' Each gauge's weight is the share of the catchment that lies nearer to it than to
+#' any other gauge. The shares are exact: Voronoi polygons are drawn around the
+#' gauges and clipped to the catchment.
 #'
-#' Unlike the old `mappER` functions, this implementation:
-#' * Handles MULTIPOLYGON catchments via [sf::st_cast()] before intersecting.
-#' * **Errors** if any gauge falls outside the catchment bounding box, rather
-#'   than silently assigning a zero weight, which caused hard-to-trace errors
-#'   in operational workflows.
+#' A gauge outside the catchment counts, because it can still be the nearest one to
+#' part of it. A gauge that is never the nearest gets a weight of 0, with a message
+#' that names it: check its coordinates if that is a surprise.
+#'
+#' To redraw the polygons over only some of the gauges, such as those reporting in a
+#' storm, pass only those gauges.
 #'
 #' @param coords  An sf POINT object, or a data.frame / data.table with
 #'   coordinate columns (`easting`/`northing` in EPSG:27700, or `long`/`lat`
 #'   in EPSG:4326).  Typically the output of `reach.io::find_stations()`.
-#'   Must contain a `notation` column (station SUID) used as the gauge
-#'   identifier in the output; if absent, a sequential integer id is added.
-#' @param catchment  An sf polygon object, e.g. from [load_catchment()].
+#'   A `notation` column (station SUID) names the gauges; if absent, they are
+#'   numbered in order.
+#' @param catchment  An sf polygon object, e.g. from [load_catchment()], or a
+#'   data.frame with columns `x` and `y`: the corners of the boundary in order, in
+#'   metres on British National Grid, as `reach.forcing::read_boundary()` gives.
 #'
-#' @return A data.frame with one row per gauge and columns:
-#'   \describe{
-#'     \item{`notation`}{Station SUID (or integer index if not supplied).}
-#'     \item{`label`}{Station name, if present in `coords`.}
-#'     \item{`easting`, `northing`}{Gauge coordinates in EPSG:27700.}
-#'     \item{`thiessen_weight`}{Area proportion, 0 to 1; sums to 1.}
-#'   }
+#' @return A [FlodeGaugeWeights] object: a numeric vector named by gauge, in the order
+#'   given, summing to 1. Its `gauges` hold `notation`, `label` if present, and
+#'   `easting` and `northing` in EPSG:27700.
 #'
-#' @seealso [saar_adjusted_weights()], [gauge_to_catchment_weights()]
+#' @seealso [saar_adjusted_weights()], [gauge_to_catchment_weights()].
+#'   `reach.forcing::areal_rainfall()` applies the weights.
 #'
 #' @examples
-#' \dontrun{
-#' catchment <- load_catchment("wye_catchment.shp")
-#' gauges    <- reach.io::find_stations(names = "wye")
-#' weights   <- thiessen_weights(gauges, catchment)
-#' }
+#' # A catchment 10 km square. The gauges' halfway line is at x = 2000, so they take
+#' # 0.2 and 0.8 of it.
+#' square <- data.frame(x = c(0, 10000, 10000, 0), y = c(0, 0, 10000, 10000))
+#' gauges <- data.frame(notation = c("A", "B"), easting = c(0, 4000), northing = 5000)
+#' thiessen_weights(gauges, square)
 #'
 #' @export
 thiessen_weights <- function(coords, catchment) {
-  # --- input coercion & CRS alignment ----------------------------------------
-  pts <- as_sf_points(coords, crs = sf::st_crs(catchment))
+  # Metres on British National Grid, so that nearest means nearest.
+  area <- sf::st_union(sf::st_geometry(sf::st_transform(as_catchment_sf(catchment), 27700)))
+  pts  <- as_sf_points(coords, crs = 27700)
+  if (!nrow(pts)) stop("coords has no gauges.", call. = FALSE)
+  xy   <- sf::st_coordinates(pts)
+  if (any(!is.finite(xy))) stop("Every gauge needs finite coordinates.", call. = FALSE)
 
-  # --- bounding-box guard (error, not silent zero) ----------------------------
-  bbox <- sf::st_bbox(catchment)
-  coords_xy <- sf::st_coordinates(pts)
+  weight <- if (nrow(pts) == 1L) 1 else .voronoi_shares(sf::st_geometry(pts), area)
 
-  outside <- (
-    coords_xy[, "X"] < bbox["xmin"] |
-    coords_xy[, "X"] > bbox["xmax"] |
-    coords_xy[, "Y"] < bbox["ymin"] |
-    coords_xy[, "Y"] > bbox["ymax"]
-  )
-  if (any(outside)) {
-    bad <- which(outside)
-    ids <- if ("notation" %in% names(pts)) pts$notation[bad] else bad
-    stop(
-      sprintf(
-        "%d gauge(s) fall outside the catchment bounding box: %s\n",
-        length(bad), paste(ids, collapse = ", ")
-      ),
-      "Remove these gauges or check coordinates before calling thiessen_weights().",
-      call. = FALSE
-    )
+  gauges <- data.frame(notation = .gauge_names(pts), stringsAsFactors = FALSE)
+  if ("label" %in% names(pts)) gauges$label <- pts$label
+  gauges$easting  <- unname(xy[, "X"])
+  gauges$northing <- unname(xy[, "Y"])
+
+  none <- gauges$notation[weight == 0]
+  if (length(none)) {
+    message("No weight for ", paste(none, collapse = ", "),
+            ": another gauge is nearer to every part of the catchment.")
   }
+  FlodeGaugeWeights(stats::setNames(weight, gauges$notation), method = "thiessen",
+                    gauges = gauges)
+}
 
-  # --- Voronoi construction ---------------------------------------------------
-  # st_voronoi needs a GEOMETRYCOLLECTION from st_combine; then explode back
-  catchment_poly <- sf::st_cast(sf::st_union(catchment), "POLYGON")
-
-  # Extend envelope slightly so edge gauges get full Voronoi tiles
-  env <- sf::st_buffer(catchment_poly, dist = max(
-    diff(bbox[c("xmin", "xmax")]),
-    diff(bbox[c("ymin", "ymax")])
-  ) * 0.1)
-
-  voronoi_gc  <- sf::st_voronoi(sf::st_combine(pts), envelope = env)
-  voronoi_sfc <- sf::st_collection_extract(voronoi_gc, "POLYGON")
-
+# Each point's share of `area` by its Voronoi tile.
+.voronoi_shares <- function(pts, area) {
+  # The tiles must cover the catchment, however the gauges sit around it.
+  box <- sf::st_bbox(c(pts, area))
+  env <- sf::st_buffer(sf::st_as_sfc(box), dist = max(box["xmax"] - box["xmin"],
+                                                      box["ymax"] - box["ymin"]))
+  tiles <- sf::st_collection_extract(sf::st_voronoi(sf::st_combine(pts), envelope = env),
+                                     "POLYGON")
   # GEOS returns the tiles in no particular order, so each is matched to its gauge by
   # location: a gauge is always the nearest point to the inside of its own tile.
-  inside      <- sf::st_point_on_surface(voronoi_sfc)
-  voronoi_sf <- sf::st_as_sf(data.frame(tile_id = sf::st_nearest_feature(inside, pts)),
-                              geometry = voronoi_sfc,
-                              crs = sf::st_crs(catchment))
-
-  sf::st_agr(voronoi_sf) <- "constant"
-
-  # Clip to catchment
-  catchment_union <- sf::st_union(catchment)
-  clipped <- sf::st_intersection(voronoi_sf, catchment_union)
-
-  # --- area weights -----------------------------------------------------------
-  # A gauge whose tile misses the catchment has no clipped tile, so its weight stays 0.
-  tile_area <- as.numeric(sf::st_area(clipped))
-  weight    <- numeric(nrow(pts))
-  weight[clipped$tile_id] <- tile_area / sum(tile_area)
-
-  # --- build output data.frame ------------------------------------------------
-  coords_bng <- sf::st_transform(pts, crs = 27700)
-  xy          <- sf::st_coordinates(coords_bng)
-
-  out <- data.frame(
-    notation        = if ("notation" %in% names(pts)) pts$notation
-                      else seq_len(nrow(pts)),
-    easting         = xy[, "X"],
-    northing        = xy[, "Y"],
-    thiessen_weight = weight,
-    stringsAsFactors = FALSE
-  )
-
-  if ("label" %in% names(pts)) {
-    out <- cbind(data.frame(label = pts$label, stringsAsFactors = FALSE), out)
-  }
-
-  out
+  owner <- sf::st_nearest_feature(sf::st_point_on_surface(tiles), pts)
+  clipped <- sf::st_intersection(tiles, area)
+  share <- numeric(length(pts))
+  # A tile that misses the catchment drops out, so its gauge keeps 0.
+  share[owner[attr(clipped, "idx")[, 1L]]] <- as.numeric(sf::st_area(clipped))
+  share / sum(share)
 }

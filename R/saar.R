@@ -87,81 +87,59 @@ saar_at_gauges <- function(coords, saar_sf, dataset = "HadUK_1991_2020") {
 }
 
 
-#' Build a three-method gauge weight table using SAAR adjustment
+#' Adjust gauge weights by SAAR
 #'
-#' Takes Thiessen area weights and per-gauge SAAR values and returns a table
-#' with three weighting schemes side-by-side so they can be compared directly:
+#' Multiplies each gauge's weight by its long-term average rainfall (SAAR) and scales
+#' the result to sum to 1.
 #'
-#' | Column | Method |
-#' |---|---|
-#' | `thiessen_weight` | Unmodified Voronoi area proportion |
-#' | `saar_adjusted` | Thiessen weight × gauge SAAR, normalised to sum to 1 |
-#' | `saar_adjusted_rescaled` | `saar_adjusted` re-normalised to exactly 1 (floating-point safe) |
+#' `as.data.frame()` on the result sets the methods side by side: `thiessen_weight` is
+#' the weight going in, `saar` the gauge's average, and `weight` the adjusted weight.
 #'
-#' The two SAAR-adjusted columns will normally be identical; `saar_adjusted_rescaled`
-#' guards against floating-point residuals accumulating in downstream code.
-#'
-#' @param thiessen_w  data.frame from [thiessen_weights()]; must contain
-#'   `notation` and `thiessen_weight` columns.
+#' @param thiessen_w  A [FlodeGaugeWeights] object from [thiessen_weights()].
 #' @param gauge_saar  data.frame from [saar_at_gauges()]; must contain
-#'   `notation` and `saar` columns.
+#'   `notation` and `saar` columns.  Every gauge with a weight needs a value.
 #' @param catchment_saar  Numeric.  Mean SAAR (mm/year) for the whole
-#'   catchment.  Required for the SAAR-adjusted method but not used in the
-#'   current calculation — retained for parity with the operational script §7
-#'   interface and for future rescaling variants.
+#'   catchment.  Checked but not used in the calculation: it is kept for parity
+#'   with the operational script's interface.
 #'
-#' @return A data.frame with columns `notation`, `thiessen_weight`,
-#'   `saar_adjusted`, and `saar_adjusted_rescaled`.
+#' @return A [FlodeGaugeWeights] object, in the order of `thiessen_w`.
 #'
 #' @seealso [thiessen_weights()], [saar_at_gauges()]
 #'
 #' @examples
-#' \dontrun{
-#' catchment   <- load_catchment("wye.shp")
-#' gauges      <- reach.io::find_stations(names = "wye")
-#' tw          <- thiessen_weights(gauges, catchment)
-#' saar_grid   <- sf::st_read("haduk_saar.gpkg")
-#' gs          <- saar_at_gauges(gauges, saar_grid)
-#' weight_tbl  <- saar_adjusted_weights(tw, gs, catchment_saar = 1150)
-#' }
+#' w <- FlodeGaugeWeights(c(A = 0.5, B = 0.5), method = "thiessen")
+#' saar <- data.frame(notation = c("A", "B"), saar = c(900, 1100))
+#' saar_adjusted_weights(w, saar, catchment_saar = 1000)   # A 0.45, B 0.55
 #'
 #' @export
 saar_adjusted_weights <- function(thiessen_w, gauge_saar, catchment_saar) {
   if (!is.numeric(catchment_saar) || length(catchment_saar) != 1L) {
     stop("catchment_saar must be a single numeric value (mm/year).", call. = FALSE)
   }
+  if (!S7::S7_inherits(thiessen_w, FlodeGaugeWeights)) {
+    stop("thiessen_w must be the weights thiessen_weights() gives.", call. = FALSE)
+  }
+  miss_s <- setdiff(c("notation", "saar"), names(gauge_saar))
+  if (length(miss_s)) {
+    stop("gauge_saar is missing columns: ", paste(miss_s, collapse = ", "), call. = FALSE)
+  }
 
-  required_t <- c("notation", "thiessen_weight")
-  required_s <- c("notation", "saar")
-  miss_t <- setdiff(required_t, names(thiessen_w))
-  miss_s <- setdiff(required_s, names(gauge_saar))
-  if (length(miss_t)) stop("thiessen_w is missing columns: ", paste(miss_t, collapse = ", "), call. = FALSE)
-  if (length(miss_s)) stop("gauge_saar is missing columns: ", paste(miss_s, collapse = ", "), call. = FALSE)
+  w    <- as.numeric(thiessen_w)
+  id   <- names(thiessen_w)
+  saar <- as.numeric(gauge_saar$saar[match(id, as.character(gauge_saar$notation))])
+  # A missing value would take the gauge out and hand its share to the others.
+  lost <- id[w > 0 & !is.finite(saar)]
+  if (length(lost)) {
+    stop("No SAAR value for: ", paste(lost, collapse = ", "), ".", call. = FALSE)
+  }
 
-  merged <- merge(
-    thiessen_w[, c("notation", "thiessen_weight")],
-    gauge_saar[, c("notation", "saar")],
-    by = "notation",
-    all.x = TRUE,
-    sort  = FALSE
+  raw <- ifelse(w > 0, w * saar, 0)
+  if (sum(raw) == 0) {
+    stop("Sum of (weight * saar) is zero; cannot compute SAAR-adjusted weights.", call. = FALSE)
+  }
+  FlodeGaugeWeights(
+    stats::setNames(raw / sum(raw), id),
+    method = paste0(thiessen_w@method, ", SAAR-adjusted"),
+    gauges = cbind(thiessen_w@gauges, thiessen_weight = w, saar = saar)
   )
-
-  if (anyNA(merged$saar)) {
-    warning(
-      "Some gauges have no matching SAAR value; their SAAR-adjusted weights will be NA.",
-      call. = FALSE
-    )
-  }
-
-  raw_adj <- merged$thiessen_weight * merged$saar
-  total   <- sum(raw_adj, na.rm = TRUE)
-
-  if (total == 0) {
-    stop("Sum of (thiessen_weight * saar) is zero; cannot compute SAAR-adjusted weights.", call. = FALSE)
-  }
-
-  merged$saar_adjusted          <- raw_adj / total
-  merged$saar_adjusted_rescaled <- merged$saar_adjusted / sum(merged$saar_adjusted, na.rm = TRUE)
-
-  merged[, c("notation", "thiessen_weight", "saar_adjusted", "saar_adjusted_rescaled")]
 }

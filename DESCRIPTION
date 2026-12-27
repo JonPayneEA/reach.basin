@@ -1,6 +1,6 @@
 Package: reach.basin
 Title: Catchment Geometry and Gauge Weighting for Flood Forecast Modelling
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: person("Jonathan", "Payne",
     email = "jonathan.payne@environment-agency.gov.uk",
     role = c("aut", "cre"))
@@ -16,6 +16,7 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
 Imports:
     methods,
+    S7,
     sf (>= 1.0-0),
     terra (>= 1.7-0)
 Suggests:

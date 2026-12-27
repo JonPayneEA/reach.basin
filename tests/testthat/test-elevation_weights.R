@@ -1,11 +1,11 @@
-test_that("elevation_weights returns one row per gauge", {
+test_that("elevation_weights gives each gauge its band's share", {
   hyps   <- make_test_hyps()
   gauges <- data.frame(notation = c("G1", "G2"), elevation = c(120, 280))
   result <- elevation_weights(gauges, hyps)
 
-  expect_s3_class(result, "data.frame")
-  expect_equal(nrow(result), 2L)
-  expect_true("elevation_weight" %in% names(result))
+  # The bands meet at 200 m, above which 0.55 of the catchment lies.
+  expect_equal(result[], c(G1 = 0.45, G2 = 0.55))
+  expect_identical(result@method, "elevation")
 })
 
 test_that("elevation_weights sums to 1", {
@@ -13,7 +13,7 @@ test_that("elevation_weights sums to 1", {
   gauges <- data.frame(notation = c("G1", "G2", "G3"), elevation = c(100, 200, 350))
   result <- elevation_weights(gauges, hyps)
 
-  expect_equal(sum(result$elevation_weight), 1, tolerance = 1e-6)
+  expect_equal(sum(result), 1, tolerance = 1e-6)
 })
 
 test_that("elevation_weights errors on missing columns", {
@@ -39,6 +39,8 @@ test_that("gauge_to_catchment_weights dispatches to distance_decay", {
   w <- gauge_to_catchment_weights(gauges, catchment, method = "distance_decay")
 
   expect_equal(sum(w), 1, tolerance = 1e-6)
+  expect_named(w, gauges$notation)
+  expect_identical(w@method, "distance decay")
 })
 
 test_that("gauge_to_catchment_weights errors when elevation missing hypsometric_data", {
