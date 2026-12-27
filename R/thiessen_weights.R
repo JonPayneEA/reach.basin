@@ -61,6 +61,16 @@ thiessen_weights <- function(coords, catchment) {
 
 # Each point's share of `area` by its Voronoi tile.
 .voronoi_shares <- function(pts, area) {
+  pieces <- .voronoi_pieces(pts, area)
+  share <- numeric(length(pts))
+  # A tile that misses the catchment drops out, so its gauge keeps 0.
+  share[pieces$owner] <- as.numeric(sf::st_area(pieces$geometry))
+  share / sum(share)
+}
+
+# The part of `area` nearest to each of two or more points: `geometry`, and `owner`, the
+# point each piece belongs to.
+.voronoi_pieces <- function(pts, area) {
   # The tiles must cover the catchment, however the gauges sit around it.
   box <- sf::st_bbox(c(pts, area))
   env <- sf::st_buffer(sf::st_as_sfc(box), dist = max(box["xmax"] - box["xmin"],
@@ -71,8 +81,5 @@ thiessen_weights <- function(coords, catchment) {
   # location: a gauge is always the nearest point to the inside of its own tile.
   owner <- sf::st_nearest_feature(sf::st_point_on_surface(tiles), pts)
   clipped <- sf::st_intersection(tiles, area)
-  share <- numeric(length(pts))
-  # A tile that misses the catchment drops out, so its gauge keeps 0.
-  share[owner[attr(clipped, "idx")[, 1L]]] <- as.numeric(sf::st_area(clipped))
-  share / sum(share)
+  list(owner = owner[attr(clipped, "idx")[, 1L]], geometry = clipped)
 }

@@ -42,5 +42,5 @@ gauge_saar <- saar_at_gauges(gauges, saar_grid, dataset = "HadUK_1991_2020")
 
 }
 \seealso{
-\code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}}, \code{\link[=thiessen_weights]{thiessen_weights()}}
+\code{\link[=saar_at_areas]{saar_at_areas()}}, \code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}}
 }

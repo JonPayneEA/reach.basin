@@ -4,7 +4,7 @@
 \alias{FlodeGaugeWeights}
 \title{A set of gauge weights over a catchment}
 \usage{
-FlodeGaugeWeights(weights, method, gauges = NULL)
+FlodeGaugeWeights(weights, method, gauges = NULL, factors = NULL)
 }
 \arguments{
 \item{weights}{Numeric vector of weights, named by gauge, summing to 1.}
@@ -14,6 +14,10 @@ FlodeGaugeWeights(weights, method, gauges = NULL)
 \item{gauges}{A data.frame with one row per weight, in the same order. Its
 \code{notation} column holds the names; other columns, such as \code{label}, \code{easting} and
 \code{northing}, are kept. By default the names alone.}
+
+\item{factors}{Numeric vector named by gauge, or \code{NULL} for none: what each gauge's rain is
+multiplied by before it is averaged, as \code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}} works out.
+\code{reach.forcing::areal_rainfall()} and \code{operational_rain()} apply them.}
 }
 \value{
 A \code{FlodeGaugeWeights} object.
@@ -30,8 +34,8 @@ The weights are checked when the object is made: every gauge is named once, no
 weight is missing or negative, and they sum to 1.
 
 Taking part of it, as in \code{w[w > 0]} or \code{w["A"]}, gives a plain named vector,
-because part of a set need not sum to 1. \code{as.data.frame()} gives one row a gauge,
-for writing to a file.
+because part of a set need not sum to 1. It leaves any factors behind.
+\code{as.data.frame()} gives one row a gauge, for writing to a file.
 }
 \examples{
 w <- FlodeGaugeWeights(c(A = 0.6, B = 0.4), method = "given")
