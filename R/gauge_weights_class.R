@@ -10,14 +10,17 @@
 #' weight is missing or negative, and they sum to 1.
 #'
 #' Taking part of it, as in `w[w > 0]` or `w["A"]`, gives a plain named vector,
-#' because part of a set need not sum to 1. `as.data.frame()` gives one row a gauge,
-#' for writing to a file.
+#' because part of a set need not sum to 1. It leaves any factors behind.
+#' `as.data.frame()` gives one row a gauge, for writing to a file.
 #'
 #' @param weights Numeric vector of weights, named by gauge, summing to 1.
 #' @param method Character. How the weights were made, such as `"thiessen"`.
 #' @param gauges A data.frame with one row per weight, in the same order. Its
 #'   `notation` column holds the names; other columns, such as `label`, `easting` and
 #'   `northing`, are kept. By default the names alone.
+#' @param factors Numeric vector named by gauge, or `NULL` for none: what each gauge's rain is
+#'   multiplied by before it is averaged, as [saar_adjusted_weights()] works out.
+#'   `reach.forcing::areal_rainfall()` and `operational_rain()` apply them.
 #'
 #' @return A `FlodeGaugeWeights` object.
 #'
@@ -34,13 +37,15 @@ FlodeGaugeWeights <- S7::new_class(
   "FlodeGaugeWeights",
   package = "reach.basin",
   parent = S7::class_double,
-  properties = list(method = S7::class_character, gauges = S7::class_data.frame),
-  constructor = function(weights, method, gauges = NULL) {
+  properties = list(method = S7::class_character, gauges = S7::class_data.frame,
+                    factors = S7::class_double),
+  constructor = function(weights, method, gauges = NULL, factors = NULL) {
     if (is.null(gauges)) {
       gauges <- data.frame(notation = as.character(names(weights)), stringsAsFactors = FALSE)
     }
     S7::new_object(stats::setNames(as.double(weights), names(weights)),
-                   method = method, gauges = as.data.frame(gauges))
+                   method = method, gauges = as.data.frame(gauges),
+                   factors = if (is.null(factors)) numeric(0) else factors + 0)
   },
   validator = function(self) {
     w <- as.numeric(self)
@@ -60,6 +65,10 @@ FlodeGaugeWeights <- S7::new_class(
     if (!identical(as.character(self@gauges$notation), id)) {
       return("@gauges$notation must match the weights' names, in the same order")
     }
+    f <- self@factors
+    if (length(f) && (!identical(names(f), id) || any(!is.finite(f)) || any(f <= 0))) {
+      return("@factors must be numbers above 0, named as the weights, in the same order")
+    }
     NULL
   }
 )
@@ -76,6 +85,7 @@ S7::method(`[[`, FlodeGaugeWeights) <- function(x, i, ...) {
 
 S7::method(as.data.frame, FlodeGaugeWeights) <- function(x, row.names = NULL, optional = FALSE, ...) {
   out <- cbind(x@gauges, weight = as.numeric(x))
+  if (length(x@factors)) out$factor <- as.numeric(x@factors)
   rownames(out) <- row.names
   out
 }
@@ -86,6 +96,7 @@ S7::method(print, FlodeGaugeWeights) <- function(x, ...) {
               if (length(x) == 1L) "gauge" else "gauges"))
   shown <- as.data.frame(x)
   shown$weight <- round(shown$weight, 4)
+  if (length(x@factors)) shown$factor <- round(shown$factor, 4)
   print(shown, row.names = FALSE)
   if (length(none)) cat("No weight:", paste(none, collapse = ", "), "\n")
   invisible(x)

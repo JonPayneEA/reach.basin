@@ -1,3 +1,14 @@
+# reach.basin 0.3.0
+
+* **`saar_adjusted_weights()` was upside down, and is mended.** It gave a gauge more weight the
+  wetter its own site was. It now compares each gauge with the area it stands for, as Cole and
+  others (CEH, 2004) do: the factor is the SAAR of the area over the SAAR at the gauge. Results
+  change. Nothing else in the packages called it.
+* **The adjustment is a factor on each gauge's rain, held in `factors`.** The weights stay the
+  Thiessen weights. `reach.forcing` 0.6.0 applies the factors; an earlier version ignores them.
+* The third argument is now `area_saar`: the table from the new `saar_at_areas()`, or the whole
+  catchment's SAAR where there is no grid. `catchment_saar`, which was never used, is gone.
+
 # reach.basin 0.2.0
 
 * **Gauge weights are a class of their own, `FlodeGaugeWeights`.** `thiessen_weights()`,

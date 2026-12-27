@@ -4,7 +4,7 @@
 \alias{saar_adjusted_weights}
 \title{Adjust gauge weights by SAAR}
 \usage{
-saar_adjusted_weights(thiessen_w, gauge_saar, catchment_saar)
+saar_adjusted_weights(thiessen_w, gauge_saar, area_saar)
 }
 \arguments{
 \item{thiessen_w}{A \link{FlodeGaugeWeights} object from \code{\link[=thiessen_weights]{thiessen_weights()}}.}
@@ -12,27 +12,43 @@ saar_adjusted_weights(thiessen_w, gauge_saar, catchment_saar)
 \item{gauge_saar}{data.frame from \code{\link[=saar_at_gauges]{saar_at_gauges()}}; must contain
 \code{notation} and \code{saar} columns.  Every gauge with a weight needs a value.}
 
-\item{catchment_saar}{Numeric.  Mean SAAR (mm/year) for the whole
-catchment.  Checked but not used in the calculation: it is kept for parity
-with the operational script's interface.}
+\item{area_saar}{data.frame from \code{\link[=saar_at_areas]{saar_at_areas()}}, with the same columns. Or, with no
+grid to hand, one number: the mean SAAR (mm/year) of the whole catchment, taken for every
+gauge's area. Either gives the same long-term total; storms differ.}
 }
 \value{
-A \link{FlodeGaugeWeights} object, in the order of \code{thiessen_w}.
+A \link{FlodeGaugeWeights} object with the weights of \code{thiessen_w}, and the factors in
+its \code{factors}. \code{reach.forcing::areal_rainfall()} applies both. A gauge with no weight has
+a factor of 1.
 }
 \description{
-Multiplies each gauge's weight by its long-term average rainfall (SAAR) and scales
-the result to sum to 1.
+A gauge that is drier, over the long term, than the area it stands for reads low for that
+area. This works out a factor for each gauge that puts it right: the SAAR of its area over
+the SAAR at the gauge. The factor multiplies the gauge's rain, and the Thiessen weights stay
+as they are.
 }
 \details{
-\code{as.data.frame()} on the result sets the methods side by side: \code{thiessen_weight} is
-the weight going in, \code{saar} the gauge's average, and \code{weight} the adjusted weight.
+With every gauge reporting, this is the method of Cole and others (2004, section 4.3.1),
+who multiply the weight by the same factor. Their weights need not sum to 1, and should
+not: when every gauge is drier than its area, the catchment's rain should rise. Keeping the
+factor apart from the weight also lets the weights be shared out when a gauge is missing,
+without losing the correction.
+
+\code{as.data.frame()} on the result sets it all out: \code{weight}, \code{saar} at the gauge,
+\code{area_saar}, and \code{factor}.
 }
 \examples{
 w <- FlodeGaugeWeights(c(A = 0.5, B = 0.5), method = "thiessen")
-saar <- data.frame(notation = c("A", "B"), saar = c(900, 1100))
-saar_adjusted_weights(w, saar, catchment_saar = 1000)   # A 0.45, B 0.55
+at_gauge <- data.frame(notation = c("A", "B"), saar = c(800, 1000))
+over_area <- data.frame(notation = c("A", "B"), saar = c(1000, 900))
+saar_adjusted_weights(w, at_gauge, over_area)   # factors 1.25 and 0.9
+saar_adjusted_weights(w, at_gauge, 950)         # factors 1.1875 and 0.95
 
 }
+\references{
+Cole, S.J., Bell, V.A., Robson, A.J. and Moore, R.J. (2004). Use of Nimrod in
+Flood Forecasting. CEH Wallingford. \url{https://nora.nerc.ac.uk/id/eprint/541924/}
+}
 \seealso{
-\code{\link[=thiessen_weights]{thiessen_weights()}}, \code{\link[=saar_at_gauges]{saar_at_gauges()}}
+\code{\link[=thiessen_weights]{thiessen_weights()}}, \code{\link[=saar_at_gauges]{saar_at_gauges()}}, \code{\link[=saar_at_areas]{saar_at_areas()}}
 }

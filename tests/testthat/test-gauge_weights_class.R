@@ -26,3 +26,11 @@ test_that("a set that could not be right is refused", {
   expect_error(make(c(A = 1), gauges = data.frame(notation = "B")), "must match")
   expect_error(make(stats::setNames(numeric(0), character(0))), "at least one gauge")
 })
+
+test_that("factors are named as the weights, and above 0", {
+  make <- function(f) FlodeGaugeWeights(c(A = 0.6, B = 0.4), method = "given", factors = f)
+  expect_equal(make(c(A = 1.1, B = 0.9))@factors, c(A = 1.1, B = 0.9))
+  expect_length(make(NULL)@factors, 0L)
+  expect_error(make(c(B = 1, A = 1)), "in the same order")
+  expect_error(make(c(A = 1, B = 0)), "above 0")
+})
