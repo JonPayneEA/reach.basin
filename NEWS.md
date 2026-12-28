@@ -1,3 +1,8 @@
+# reach.basin 0.4.1
+
+* The methods of the gauge weights are registered as the class rules ask, so the package no longer
+  holds altered copies of `print()`, `as.data.frame()`, `[` and `[[`. Results are unchanged.
+
 # reach.basin 0.4.0
 
 * `plot_hypsometric_curve()` is drawn in the `reach.viz` style, and needs that package.

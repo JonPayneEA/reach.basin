@@ -34,3 +34,10 @@ test_that("factors are named as the weights, and above 0", {
   expect_error(make(c(B = 1, A = 1)), "in the same order")
   expect_error(make(c(A = 1, B = 0)), "above 0")
 })
+
+test_that("the package holds no altered copy of the generics it adds methods to", {
+  space <- asNamespace("reach.basin")
+  for (f in c("print", "as.data.frame", "[", "[[")) {
+    expect_false(exists(f, space, inherits = FALSE))
+  }
+})
