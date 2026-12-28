@@ -73,24 +73,32 @@ FlodeGaugeWeights <- S7::new_class(
   }
 )
 
+# Handles for generics this package does not own. Methods are registered against these, never
+# against the generics themselves: that would leave altered copies of them in the package.
+.s7_print <- S7::new_external_generic("base", "print", "x")
+.s7_as_data_frame <- S7::new_external_generic("base", "as.data.frame", "x")
+.s7_subset <- S7::new_external_generic("base", "[", "x")
+.s7_subset2 <- S7::new_external_generic("base", "[[", "x")
+
 # A plain named vector: part of a set of weights is not itself a set.
-S7::method(`[`, FlodeGaugeWeights) <- function(x, i, ...) {
+S7::method(.s7_subset, FlodeGaugeWeights) <- function(x, i, ...) {
   plain <- stats::setNames(as.numeric(x), names(x))
   if (missing(i)) plain else plain[i]
 }
 
-S7::method(`[[`, FlodeGaugeWeights) <- function(x, i, ...) {
+S7::method(.s7_subset2, FlodeGaugeWeights) <- function(x, i, ...) {
   stats::setNames(as.numeric(x), names(x))[[i]]
 }
 
-S7::method(as.data.frame, FlodeGaugeWeights) <- function(x, row.names = NULL, optional = FALSE, ...) {
+S7::method(.s7_as_data_frame, FlodeGaugeWeights) <- function(x, row.names = NULL,
+                                                             optional = FALSE, ...) {
   out <- cbind(x@gauges, weight = as.numeric(x))
   if (length(x@factors)) out$factor <- as.numeric(x@factors)
   rownames(out) <- row.names
   out
 }
 
-S7::method(print, FlodeGaugeWeights) <- function(x, ...) {
+S7::method(.s7_print, FlodeGaugeWeights) <- function(x, ...) {
   none <- names(x)[as.numeric(x) == 0]
   cat(sprintf("Gauge weights (%s), %d %s\n", x@method, length(x),
               if (length(x) == 1L) "gauge" else "gauges"))
