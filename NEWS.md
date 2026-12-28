@@ -1,3 +1,7 @@
+# reach.basin 0.4.0
+
+* `plot_hypsometric_curve()` is drawn in the `reach.viz` style, and needs that package.
+
 # reach.basin 0.3.0
 
 * **`saar_adjusted_weights()` was upside down, and is mended.** It gave a gauge more weight the

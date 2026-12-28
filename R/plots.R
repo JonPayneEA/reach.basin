@@ -5,7 +5,7 @@
 #' elevations are provided they are overlaid as labelled points so the user
 #' can see how the gauge network samples the altitudinal range.
 #'
-#' Requires \pkg{ggplot2}.  The returned object is a standard `ggplot` so
+#' Requires \pkg{ggplot2} and \pkg{reach.viz}.  The returned object is a standard `ggplot` so
 #' callers can add further layers (themes, titles, etc.) as normal.
 #'
 #' @param hyps_data  A data.frame with columns:
@@ -41,6 +41,13 @@ plot_hypsometric_curve <- function(hyps_data, gauges = NULL) {
       call. = FALSE
     )
   }
+  if (!requireNamespace("reach.viz", quietly = TRUE)) {
+    stop(
+      "Package 'reach.viz' is required for plot_hypsometric_curve().\n",
+      "Install it with: remotes::install_github('JonPayneEA/reach.viz')",
+      call. = FALSE
+    )
+  }
 
   required_h <- c("elevation", "area_fraction")
   miss_h <- setdiff(required_h, names(hyps_data))
@@ -49,14 +56,15 @@ plot_hypsometric_curve <- function(hyps_data, gauges = NULL) {
   }
 
   p <- ggplot2::ggplot(hyps_data, ggplot2::aes(x = .data$elevation, y = .data$area_fraction)) +
-    ggplot2::geom_line(colour = "#1f77b4", linewidth = 1) +
+    ggplot2::geom_line(colour = .colour("catchment"), linewidth = 1) +
     ggplot2::labs(
       x = "Elevation (m OD)",
-      y = "Fraction of catchment area at or above elevation",
+      y = "Catchment area at or above",
       title = "Hypsometric curve"
     ) +
-    ggplot2::scale_y_continuous(labels = scales_percent_if_available, limits = c(0, 1)) +
-    ggplot2::theme_bw()
+    ggplot2::scale_y_continuous(labels = scales_percent_if_available, limits = c(0, 1),
+                                expand = ggplot2::expansion(mult = c(0.02, 0.06))) +
+    reach.viz::theme_flood(grid = "xy")
 
   if (!is.null(gauges)) {
     miss_g <- setdiff("elevation", names(gauges))
@@ -84,16 +92,18 @@ plot_hypsometric_curve <- function(hyps_data, gauges = NULL) {
       ggplot2::geom_point(
         data    = gauge_df,
         mapping = ggplot2::aes(x = .data$elevation, y = .data$area_fraction),
-        colour  = "#d62728",
+        colour  = .colour("gauge"),
         size    = 3
       ) +
       ggplot2::geom_text(
         data    = gauge_df,
         mapping = ggplot2::aes(x = .data$elevation, y = .data$area_fraction,
                                label = .data$label),
-        vjust   = -0.8,
-        size    = 3,
-        colour  = "#d62728"
+        # Up and to the right, where the falling curve leaves room.
+        hjust   = -0.35,
+        vjust   = -0.5,
+        size    = 3.3,
+        colour  = .colour("ink")
       )
   }
 
