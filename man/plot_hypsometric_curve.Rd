@@ -28,7 +28,7 @@ elevations are provided they are overlaid as labelled points so the user
 can see how the gauge network samples the altitudinal range.
 }
 \details{
-Requires \pkg{ggplot2}.  The returned object is a standard \code{ggplot} so
+Requires \pkg{ggplot2} and \pkg{reach.viz}.  The returned object is a standard \code{ggplot} so
 callers can add further layers (themes, titles, etc.) as normal.
 }
 \examples{
