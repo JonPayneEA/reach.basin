@@ -2,28 +2,32 @@
 % Please edit documentation in R/realtime.R
 \name{travel_time_matrix}
 \alias{travel_time_matrix}
-\title{Compute a travel-time matrix between gauges along a river network}
+\title{Distances between gauges along a river network}
 \usage{
 travel_time_matrix(gauges, network)
 }
 \arguments{
 \item{gauges}{An sf POINT object or data.frame with coordinate columns.}
 
-\item{network}{An sf LINESTRING or MULTILINESTRING object representing the
-river network.}
+\item{network}{An sf LINESTRING or MULTILINESTRING object representing the river network, in a
+projected CRS such as British National Grid.}
 }
 \value{
-A symmetric matrix of network path lengths (metres or CRS units)
-between gauge pairs.  Row/column names are gauge \code{notation} values (or
-integer indices if not present).  The diagonal is 0.
+A symmetric matrix of path lengths in the network's units (metres on British National
+Grid). Row and column names are the gauges' \code{notation}, or their numbers. The diagonal is 0,
+and a pair with no path between them is \code{Inf}.
 }
 \description{
-Snaps each gauge to its nearest point on the river network, then computes
-the minimum network path length between all pairs.  Path lengths are in the
-native CRS units (metres for OSGB).
+Snaps each gauge to the nearest point on the network, then finds the shortest path along the
+network between every pair. It takes no account of the direction of flow, so two gauges on
+different tributaries are joined through the confluence.
 }
 \details{
-Note: this function returns \emph{geometric path length}, not hydraulic travel
-time.  Converting to travel time requires reach-specific flow velocity
-data, which must be applied by the caller.
+Reaches join where they share a vertex: a tributary that stops short of the main river, or that
+meets it between two of its vertices, is not joined to it.
+
+These are lengths, not travel times. To turn them into times, divide by a flow velocity for each
+reach.
+
+Needs the \pkg{igraph} package.
 }

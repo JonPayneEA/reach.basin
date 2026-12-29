@@ -19,6 +19,9 @@
 #' Any dataset not supplied is silently skipped and the corresponding output
 #' column is set to `NA`.
 #'
+#' A catchment in several parts is taken as one. The flood estimate these descriptors feed,
+#' `qmed_cds()`, is in reach.hydro.
+#'
 #' @param catchment  An sf polygon from [load_catchment()].
 #' @param host_sf    Optional sf object with a `bfihost` column (HOST dataset).
 #' @param lcm_rast   Optional terra SpatRaster (LCM land-cover codes).
@@ -27,14 +30,13 @@
 #' @return A named list (one row data.frame) with elements:
 #'   \describe{
 #'     \item{`area_km2`}{Catchment plan area in km².}
-#'     \item{`bfihost`}{Area-weighted mean BFI from HOST; `NA` if not supplied.}
+#'     \item{`bfihost`}{Area-weighted mean BFI from HOST, over the soils that have
+#'       one; `NA` if not supplied.}
 #'     \item{`mean_slope_pct`}{Mean slope in percent from DEM; `NA` if not supplied.}
 #'     \item{`woodland_fraction`}{Fraction of catchment classified as woodland
 #'       (LCM class 1); `NA` if not supplied.}
 #'     \item{`dominant_soil`}{Modal HOST soil class code; `NA` if not supplied.}
 #'   }
-#'
-#' @seealso [estimate_qmed()]
 #'
 #' @examples
 #' \dontrun{
@@ -53,6 +55,10 @@ extract_catchment_attrs <- function(catchment,
     stop("catchment must be an sf object.", call. = FALSE)
   }
 
+  if (nrow(catchment) > 1L) {
+    catchment <- sf::st_sf(geometry = sf::st_union(sf::st_geometry(catchment)))
+  }
+
   # Area in km²
   area_km2 <- as.numeric(sf::st_area(catchment)) / 1e6
 
@@ -68,7 +74,15 @@ extract_catchment_attrs <- function(catchment,
       clipped   <- suppressWarnings(sf::st_intersection(host_proj, catchment))
       if (nrow(clipped) > 0L) {
         areas   <- as.numeric(sf::st_area(clipped))
-        bfihost <- sum(clipped$bfihost * areas, na.rm = TRUE) / sum(areas, na.rm = TRUE)
+        # Soils with no BFIHOST are left out of the mean, not counted as zero.
+        known   <- is.finite(clipped$bfihost)
+        if (any(known)) {
+          bfihost <- sum(clipped$bfihost[known] * areas[known]) / sum(areas[known])
+        }
+        if (sum(areas[known]) < 0.95 * sum(areas)) {
+          warning(sprintf("BFIHOST is known for only %.0f%% of the soils in the catchment.",
+                          100 * sum(areas[known]) / sum(areas)), call. = FALSE)
+        }
         if ("soil_class" %in% names(clipped)) {
           dominant_soil <- names(which.max(tapply(areas, clipped$soil_class, sum)))
         }
@@ -129,64 +143,4 @@ extract_catchment_attrs <- function(catchment,
     woodland_fraction = woodland_fraction,
     dominant_soil     = dominant_soil
   )
-}
-
-
-#' Estimate QMED using FEH statistical method
-#'
-#' Computes the median annual maximum flood (QMED, m³/s) from catchment
-#' descriptors using the FEH statistical regression equation:
-#'
-#' ```
-#' QMED = 8.3062 × AREA^0.8510 × 0.1536^(SAAR/1000) × FARL^3.4451 × 0.0460^(BFIHOST²)
-#' ```
-#'
-#' Reference: Kjeldsen, T.R. (2008) *The Revitalised FSR/FEH Rainfall-Runoff
-#' Method*, FEH Supplementary Report No. 1, CEH Wallingford.
-#'
-#' @param descriptors  A named list or one-row data.frame with elements:
-#'   \describe{
-#'     \item{`area_km2`}{Catchment area (km²).}
-#'     \item{`saar`}{Standard Average Annual Rainfall, 1961–1990 (mm/year).}
-#'     \item{`farl`}{Flood Attenuation by Reservoirs and Lakes index, 0 to 1.
-#'       Use 1 for catchments with no significant reservoir influence.}
-#'     \item{`bfihost`}{Baseflow index from HOST soils, 0 to 1.}
-#'   }
-#'
-#' @return Numeric. QMED estimate in m³/s.
-#'
-#' @references
-#' Kjeldsen, T.R. (2008) *The Revitalised FSR/FEH Rainfall-Runoff Method*.
-#' FEH Supplementary Report No. 1.  Centre for Ecology and Hydrology, Wallingford.
-#'
-#' @examples
-#' estimate_qmed(list(area_km2 = 150, saar = 1050, farl = 0.98, bfihost = 0.44))
-#'
-#' @export
-estimate_qmed <- function(descriptors) {
-  required <- c("area_km2", "saar", "farl", "bfihost")
-  miss <- setdiff(required, names(descriptors))
-  if (length(miss)) {
-    stop("descriptors is missing elements: ", paste(miss, collapse = ", "), call. = FALSE)
-  }
-
-  area    <- descriptors[["area_km2"]]
-  saar    <- descriptors[["saar"]]
-  farl    <- descriptors[["farl"]]
-  bfihost <- descriptors[["bfihost"]]
-
-  if (any(c(area, saar, farl, bfihost) <= 0)) {
-    stop("All descriptor values must be positive.", call. = FALSE)
-  }
-  if (farl > 1 || bfihost > 1) {
-    stop("farl and bfihost must be in [0, 1].", call. = FALSE)
-  }
-
-  qmed <- 8.3062 *
-    area^0.8510 *
-    0.1536^(saar / 1000) *
-    farl^3.4451 *
-    0.0460^(bfihost^2)
-
-  unname(qmed)
 }

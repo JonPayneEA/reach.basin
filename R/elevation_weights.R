@@ -7,7 +7,7 @@
 #' Elevation bands are defined by the mid-points between successive gauge
 #' elevations, with the catchment minimum and maximum as the outer bounds.
 #' Each band's area fraction is read from the hypsometric curve by linear
-#' interpolation.
+#' interpolation. Gauges at the same elevation share their band equally.
 #'
 #' @param gauges  A data.frame with at minimum a `notation` column and an
 #'   `elevation` column (metres above OD).
@@ -38,6 +38,12 @@ elevation_weights <- function(gauges, hypsometric_data) {
   if (length(miss_g)) stop("gauges is missing columns: ", paste(miss_g, collapse = ", "), call. = FALSE)
   if (length(miss_h)) stop("hypsometric_data is missing columns: ", paste(miss_h, collapse = ", "), call. = FALSE)
 
+  missing_elev <- gauges$notation[!is.finite(gauges$elevation)]
+  if (length(missing_elev)) {
+    stop("These gauges have no elevation: ", paste(missing_elev, collapse = ", "), ".",
+         call. = FALSE)
+  }
+
   # Sort gauges by elevation
   g    <- gauges[order(gauges$elevation), ]
   elev <- g$elevation
@@ -66,6 +72,9 @@ elevation_weights <- function(gauges, hypsometric_data) {
   # (area_fraction is fraction ABOVE elevation, so higher elev → lower frac)
   band_fracs <- frac_at(lower_bounds) - frac_at(upper_bounds)
   band_fracs <- pmax(band_fracs, 0)  # guard against floating-point negatives
+
+  # Gauges at one elevation stand for the same band, so they share it equally.
+  band_fracs <- stats::ave(band_fracs, elev)
 
   total <- sum(band_fracs)
   if (total == 0) {
