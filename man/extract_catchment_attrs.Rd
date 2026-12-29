@@ -24,7 +24,8 @@ extract_catchment_attrs(
 A named list (one row data.frame) with elements:
 \describe{
 \item{\code{area_km2}}{Catchment plan area in km².}
-\item{\code{bfihost}}{Area-weighted mean BFI from HOST; \code{NA} if not supplied.}
+\item{\code{bfihost}}{Area-weighted mean BFI from HOST, over the soils that have
+one; \code{NA} if not supplied.}
 \item{\code{mean_slope_pct}}{Mean slope in percent from DEM; \code{NA} if not supplied.}
 \item{\code{woodland_fraction}}{Fraction of catchment classified as woodland
 (LCM class 1); \code{NA} if not supplied.}
@@ -51,6 +52,9 @@ Required datasets and their sources:
 
 Any dataset not supplied is silently skipped and the corresponding output
 column is set to \code{NA}.
+
+A catchment in several parts is taken as one. The flood estimate these descriptors feed,
+\code{qmed_cds()}, is in reach.hydro.
 }
 \examples{
 \dontrun{
@@ -60,7 +64,4 @@ dem       <- terra::rast("os_terrain_50.tif")
 attrs     <- extract_catchment_attrs(catchment, host_sf = host, dem_rast = dem)
 }
 
-}
-\seealso{
-\code{\link[=estimate_qmed]{estimate_qmed()}}
 }

@@ -7,7 +7,8 @@
 extract_moses_pe(catchment, files, var_name = "peti", ...)
 }
 \arguments{
-\item{catchment}{An sf polygon from \code{\link[=load_catchment]{load_catchment()}}.}
+\item{catchment}{An sf polygon from \code{\link[=load_catchment]{load_catchment()}}. Several polygons are taken as the
+parts of one catchment.}
 
 \item{files}{One of:
 \itemize{

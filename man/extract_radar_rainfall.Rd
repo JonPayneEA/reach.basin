@@ -13,7 +13,8 @@ extract_radar_rainfall(
 )
 }
 \arguments{
-\item{catchment}{An sf polygon from \code{\link[=load_catchment]{load_catchment()}}.}
+\item{catchment}{An sf polygon from \code{\link[=load_catchment]{load_catchment()}}. Several polygons are taken as the
+parts of one catchment.}
 
 \item{files}{One of:
 \itemize{
@@ -88,5 +89,5 @@ areal <- extract_radar_rainfall(catchment, files)
 
 }
 \seealso{
-\code{\link[=extract_moses_pe]{extract_moses_pe()}}, \code{\link[=areal_reduction_factor]{areal_reduction_factor()}}, \code{\link[=load_catchment]{load_catchment()}}
+\code{\link[=extract_moses_pe]{extract_moses_pe()}}, \code{\link[=load_catchment]{load_catchment()}}
 }

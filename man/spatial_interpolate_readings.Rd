@@ -24,7 +24,7 @@ centroids are used as interpolation targets.}
 \item{method}{Character. \code{"idw"} (default) or \code{"kriging"}.}
 
 \item{value_col}{Character. Name of the column in \code{readings_sf} containing
-the values to interpolate.  Default \code{"value"}.}
+the values to interpolate.  Default \code{"value"}. Gauges with no value are left out.}
 
 \item{idw_power}{Numeric. Power parameter for IDW (default 2).}
 }

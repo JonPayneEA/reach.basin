@@ -28,7 +28,7 @@ gauge's elevation band.
 Elevation bands are defined by the mid-points between successive gauge
 elevations, with the catchment minimum and maximum as the outer bounds.
 Each band's area fraction is read from the hypsometric curve by linear
-interpolation.
+interpolation. Gauges at the same elevation share their band equally.
 }
 \examples{
 hyps <- data.frame(

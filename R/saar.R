@@ -62,9 +62,12 @@ saar_at_gauges <- function(coords, saar_sf, dataset = "HadUK_1991_2020") {
 
     clipped <- suppressWarnings(sf::st_intersection(saar_bng, box))
 
+    # Cells with no value, such as the sea, are left out of the mean.
+    clipped <- clipped[is.finite(clipped$saar), ]
+
     if (nrow(clipped) == 0L) {
       warning(
-        sprintf("No SAAR grid cells found within 1 km\u00b2 of gauge %d.", i),
+        sprintf("No SAAR grid cells with a value found within 1 km\u00b2 of gauge %d.", i),
         call. = FALSE
       )
       return(NA_real_)

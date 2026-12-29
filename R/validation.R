@@ -224,7 +224,11 @@ fetch_sentinel_extent <- function(aoi,
         lyr   <- lyr[!is.na(dates) & dates >= d_from & dates <= d_to, ]
       }
       if (nrow(lyr) > 0L) lyr else NULL
-    }, error = function(e) NULL)
+    }, error = function(e) {
+      warning("Could not read ", basename(f), ", so it is left out: ", conditionMessage(e),
+              call. = FALSE)
+      NULL
+    })
   })
 
   layers <- Filter(Negate(is.null), layers)
@@ -233,5 +237,9 @@ fetch_sentinel_extent <- function(aoi,
     return(NULL)
   }
 
-  do.call(rbind, layers)
+  # Files need not have the same columns: those they share are kept.
+  shared <- Reduce(intersect, lapply(layers, function(l) names(sf::st_drop_geometry(l))))
+  do.call(rbind, lapply(layers, function(l) {
+    sf::st_sf(sf::st_drop_geometry(l)[shared], geometry = sf::st_geometry(l))
+  }))
 }

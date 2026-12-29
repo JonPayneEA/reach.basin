@@ -102,12 +102,15 @@ load_nc_stack <- function(files, var_name, expected_layers = NULL,
   # Files of one product repeat their layer names, which exact_extract() refuses.
   names(stack) <- paste0("step_", seq_len(terra::nlyr(stack)))
 
-  catch_reproj <- sf::st_transform(catchment, crs = terra::crs(stack))
+  # Several polygons are the parts of one catchment.
+  catch_reproj <- sf::st_transform(sf::st_union(sf::st_geometry(as_catchment_sf(catchment))),
+                                   crs = terra::crs(stack))
 
   result <- exactextractr::exact_extract(stack, catch_reproj, "mean",
                                          progress = FALSE)
 
-  means    <- as.numeric(result[1L, ])
+  # One layer comes back as a vector, several as a one-row data frame.
+  means    <- as.numeric(unlist(result))
   n_layers <- terra::nlyr(stack)
   times    <- tryCatch(terra::time(stack), error = function(e) NULL)
 
@@ -144,7 +147,8 @@ load_nc_stack <- function(files, var_name, expected_layers = NULL,
 #' small catchments relative to the radar grid resolution (1 km for H19/NIMROD,
 #' 1 km for CEH-GEAR).
 #'
-#' @param catchment  An sf polygon from [load_catchment()].
+#' @param catchment  An sf polygon from [load_catchment()]. Several polygons are taken as the
+#'   parts of one catchment.
 #' @param files  One of:
 #'   * A terra `SpatRaster` (backward-compatible).
 #'   * A length-1 character string giving a directory; all `.nc` files inside
@@ -172,7 +176,7 @@ load_nc_stack <- function(files, var_name, expected_layers = NULL,
 #' (24 hours × 4 timesteps/hour).  A warning is issued for any file whose
 #' layer count is not a multiple of 96.
 #'
-#' @seealso [extract_moses_pe()], [areal_reduction_factor()], [load_catchment()]
+#' @seealso [extract_moses_pe()], [load_catchment()]
 #'
 #' @examples
 #' \dontrun{
@@ -236,7 +240,8 @@ extract_radar_rainfall <- function(catchment,
 #' [extract_radar_rainfall()]: a pre-loaded `SpatRaster`, a directory path,
 #' or a vector of file paths.
 #'
-#' @param catchment  An sf polygon from [load_catchment()].
+#' @param catchment  An sf polygon from [load_catchment()]. Several polygons are taken as the
+#'   parts of one catchment.
 #' @param files  One of:
 #'   * A terra `SpatRaster` (backward-compatible).
 #'   * A length-1 character string giving a directory; all `.nc` files inside
@@ -300,106 +305,4 @@ extract_moses_pe <- function(catchment,
   }
 
   .extract_areal_mean(stack, catchment, value_col = "areal_pe_mm")
-}
-
-
-# ---- ARF (unchanged) --------------------------------------------------------
-
-#' Areal Reduction Factor (ARF) for design storm scaling
-#'
-#' Returns the FEH/NERC Areal Reduction Factor for a given catchment area and
-#' storm duration.  ARF < 1 accounts for the spatial variability of rainfall —
-#' a point estimate of rainfall is reduced when applied to a catchment area.
-#'
-#' Values are bilinearly interpolated from Table 2.3 of the Flood Estimation
-#' Handbook (Reed 1999).  The table covers:
-#' * Areas: 1, 5, 10, 30, 100, 300, 1 000, 3 000, 10 000 km²
-#' * Durations: 1, 2, 6, 12, 24, 48, 96 hours
-#'
-#' For areas < 1 km² the ARF is extrapolated but will approach 1.0.  For areas
-#' > 10 000 km² a warning is issued and the 10 000 km² row is used.
-#'
-#' @param area_km2    Numeric. Catchment area in km².
-#' @param duration_hr Numeric. Storm duration in hours.
-#'
-#' @return Numeric vector of ARF values (same length as the longer of
-#'   `area_km2` and `duration_hr`; both are recycled if necessary).
-#'
-#' @references
-#' Reed, D.W. (1999) *Flood Estimation Handbook*, Vol. 1.  Centre for Ecology
-#' and Hydrology.  Table 2.3.
-#'
-#' @examples
-#' areal_reduction_factor(area_km2 = 250, duration_hr = 24)
-#' areal_reduction_factor(area_km2 = c(10, 100, 500), duration_hr = 6)
-#'
-#' @export
-areal_reduction_factor <- function(area_km2, duration_hr) {
-  area_breaks     <- c(1, 5, 10, 30, 100, 300, 1000, 3000, 10000)
-  duration_breaks <- c(1, 2, 6, 12, 24, 48, 96)
-
-  # fmt: off
-  arf_table <- matrix(c(
-  # 1h     2h     6h     12h    24h    48h    96h
-    0.978, 0.983, 0.990, 0.993, 0.996, 0.997, 0.998,  # 1 km²
-    0.944, 0.953, 0.969, 0.977, 0.983, 0.988, 0.992,  # 5 km²
-    0.923, 0.935, 0.955, 0.966, 0.975, 0.981, 0.987,  # 10 km²
-    0.882, 0.899, 0.927, 0.943, 0.957, 0.967, 0.976,  # 30 km²
-    0.837, 0.860, 0.897, 0.919, 0.938, 0.952, 0.964,  # 100 km²
-    0.790, 0.818, 0.863, 0.890, 0.915, 0.933, 0.949,  # 300 km²
-    0.734, 0.767, 0.820, 0.854, 0.884, 0.907, 0.928,  # 1000 km²
-    0.672, 0.710, 0.772, 0.812, 0.848, 0.877, 0.903,  # 3000 km²
-    0.604, 0.646, 0.717, 0.764, 0.806, 0.841, 0.874   # 10000 km²
-  ), nrow = length(area_breaks), ncol = length(duration_breaks), byrow = TRUE)
-  # fmt: on
-
-  rownames(arf_table) <- area_breaks
-  colnames(arf_table) <- duration_breaks
-
-  if (any(area_km2 > 10000)) {
-    warning(
-      "area_km2 > 10 000 km\u00b2; ARF table only covers up to 10 000 km\u00b2. ",
-      "Using 10 000 km\u00b2 row for out-of-range values.",
-      call. = FALSE
-    )
-    area_km2 <- pmin(area_km2, 10000)
-  }
-  area_km2    <- pmax(area_km2, area_breaks[1L])
-  duration_hr <- pmax(duration_hr, duration_breaks[1L])
-  duration_hr <- pmin(duration_hr, duration_breaks[length(duration_breaks)])
-
-  n <- max(length(area_km2), length(duration_hr))
-  area_km2    <- rep_len(area_km2, n)
-  duration_hr <- rep_len(duration_hr, n)
-
-  vapply(seq_len(n), function(i) {
-    .bilinear_arf(area_km2[i], duration_hr[i],
-                  area_breaks, duration_breaks, arf_table)
-  }, numeric(1L))
-}
-
-
-#' @keywords internal
-#' @noRd
-.bilinear_arf <- function(area, dur, area_breaks, dur_breaks, tbl) {
-  ai_lo <- findInterval(area, area_breaks, all.inside = TRUE)
-  ai_hi <- min(ai_lo + 1L, length(area_breaks))
-
-  di_lo <- findInterval(dur, dur_breaks, all.inside = TRUE)
-  di_hi <- min(di_lo + 1L, length(dur_breaks))
-
-  t_a <- if (area_breaks[ai_hi] == area_breaks[ai_lo]) 0 else
-    (area - area_breaks[ai_lo]) / (area_breaks[ai_hi] - area_breaks[ai_lo])
-  t_d <- if (dur_breaks[di_hi] == dur_breaks[di_lo]) 0 else
-    (dur - dur_breaks[di_lo]) / (dur_breaks[di_hi] - dur_breaks[di_lo])
-
-  v00 <- tbl[ai_lo, di_lo]
-  v10 <- tbl[ai_hi, di_lo]
-  v01 <- tbl[ai_lo, di_hi]
-  v11 <- tbl[ai_hi, di_hi]
-
-  (1 - t_a) * (1 - t_d) * v00 +
-    t_a * (1 - t_d) * v10 +
-    (1 - t_a) * t_d * v01 +
-    t_a * t_d * v11
 }

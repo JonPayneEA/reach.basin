@@ -1,3 +1,26 @@
+# reach.basin 0.5.0
+
+* **`estimate_qmed()` and `areal_reduction_factor()` are gone: use `qmed_cds()` and `feh_arf()` in
+  `reach.hydro`.** `estimate_qmed()` had its rainfall term upside down, SAAR/1000 where the
+  published equation has 1000/SAAR. It was right only at a SAAR of 1000 mm: for a 100 km2
+  catchment it gave 7 times too much at 600 mm and a sixteenth at 2000 mm. **Work out again
+  anything it was used for.** `areal_reduction_factor()` was too high for short storms: 0.73
+  where the FEH gives 0.64, for an hour over 1000 km2.
+* `travel_time_matrix()` measures along the river network, as its help said. It measured straight
+  lines between the middles of the gauges' reaches. It needs `igraph`.
+* `extract_catchment_attrs()` leaves soils with no BFIHOST out of the mean, and warns when they are
+  more than 5% of the area. They counted as zero.
+* `extract_radar_rainfall()` and `extract_moses_pe()` take several polygons as the parts of one
+  catchment. They used the first and ignored the rest. A raster of one layer no longer fails.
+* `spatial_interpolate_readings()` leaves out gauges with no reading. One of them made every point
+  missing.
+* `saar_at_gauges()` leaves out cells with no value, such as the sea, as `saar_at_areas()` does. One
+  of them made a coastal gauge's SAAR missing.
+* `elevation_weights()` gives gauges at the same elevation the same weight, and names any gauge with
+  no elevation.
+* `fetch_sentinel_extent()` warns about a file in the local archive that it cannot read, and takes
+  files whose columns differ.
+
 # reach.basin 0.4.1
 
 * The methods of the gauge weights are registered as the class rules ask, so the package no longer
