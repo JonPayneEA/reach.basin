@@ -111,3 +111,23 @@ test_that("each weight belongs to its own gauge", {
   expect_named(result, gauges$notation)
   expect_equal(as.numeric(result), expected, tolerance = 0.005)
 })
+
+test_that("thiessen_polygons gives the areas behind the weights, and they save as a shapefile", {
+  # Halfway at x = 2000: 2 km by 10 km, and 8 km by 10 km. C is nearest to nowhere.
+  gauges <- at(c("B", "C", "A"), c(4000, 90000, 0))
+  p <- suppressMessages(thiessen_polygons(gauges, square))
+  expect_identical(p$notation, c("B", "A"))
+  expect_equal(p$area_km2, c(80, 20))
+  expect_equal(p$weight, c(0.8, 0.2))
+  expect_equal(unname(sf::st_bbox(p[2, ])[c("xmin", "xmax")]), c(0, 2000))
+  expect_equal(sf::st_crs(p)$epsg, 27700L)
+
+  folder <- tempfile("thiessen-")
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  file <- file.path(folder, "thiessen.shp")
+  sf::st_write(p, file, quiet = TRUE)
+  expect_equal(sf::st_read(file, quiet = TRUE)$area_km2, c(80, 20))
+
+  expect_equal(thiessen_polygons(at("A", 0), square)$area_km2, 100)
+})
