@@ -24,7 +24,7 @@
 #'   given, summing to 1. Its `gauges` hold `notation`, `label` if present, and
 #'   `easting` and `northing` in EPSG:27700.
 #'
-#' @seealso [saar_adjusted_weights()], [gauge_to_catchment_weights()].
+#' @seealso [thiessen_polygons()] for the areas themselves, [saar_adjusted_weights()], [gauge_to_catchment_weights()].
 #'   `reach.forcing::areal_rainfall()` applies the weights.
 #'
 #' @examples
@@ -57,6 +57,51 @@ thiessen_weights <- function(coords, catchment) {
   }
   FlodeGaugeWeights(stats::setNames(weight, gauges$notation), method = "thiessen",
                     gauges = gauges)
+}
+
+#' The areas behind Thiessen weights, to map or save
+#'
+#' The part of the catchment nearer to each gauge than to any other, as polygons. Their areas
+#' give the weights [thiessen_weights()] returns.
+#'
+#' @inheritParams thiessen_weights
+#' @return An sf object on British National Grid (EPSG:27700) with a row for each gauge that has
+#'   any of the catchment: `notation`, `label` if the gauges have one, `weight`, `area_km2` and
+#'   the polygon. Save it with `sf::st_write()`.
+#' @seealso [thiessen_weights()]
+#' @examples
+#' square <- data.frame(x = c(0, 10000, 10000, 0), y = c(0, 0, 10000, 10000))
+#' gauges <- data.frame(notation = c("A", "B"), easting = c(0, 4000), northing = 5000)
+#' polygons <- thiessen_polygons(gauges, square)
+#' polygons
+#' file <- tempfile(fileext = ".shp")
+#' sf::st_write(polygons, file, quiet = TRUE)
+#' @export
+thiessen_polygons <- function(coords, catchment) {
+  weights <- thiessen_weights(coords, catchment)
+  area <- sf::st_union(sf::st_geometry(sf::st_transform(as_catchment_sf(catchment), 27700)))
+  pts <- sf::st_geometry(as_sf_points(coords, crs = 27700))
+  pieces <- if (length(pts) == 1L) {
+    list(owner = 1L, geometry = area)
+  } else {
+    .voronoi_pieces(pts, area)
+  }
+  turn <- order(pieces$owner)
+  owner <- pieces$owner[turn]
+  # Where a tile only touches the boundary, a stray line or point can come with the polygon.
+  shape <- do.call(c, lapply(turn, function(k) {
+    piece <- pieces$geometry[k]
+    if (sf::st_is(piece, "GEOMETRYCOLLECTION")) {
+      piece <- sf::st_union(sf::st_collection_extract(piece, "POLYGON"))
+    }
+    sf::st_cast(piece, "MULTIPOLYGON")
+  }))
+  about <- weights@gauges[owner, intersect(c("notation", "label"), names(weights@gauges)),
+                          drop = FALSE]
+  about$weight <- as.numeric(weights)[owner]
+  about$area_km2 <- as.numeric(sf::st_area(shape)) / 1e6
+  rownames(about) <- NULL
+  sf::st_sf(about, geometry = shape)
 }
 
 # Each point's share of `area` by its Voronoi tile.

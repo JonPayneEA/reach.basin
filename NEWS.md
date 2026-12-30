@@ -1,3 +1,7 @@
+# reach.basin 0.6.0
+
+* `thiessen_polygons()` gives the areas behind the Thiessen weights, to map or save as a shapefile.
+
 # reach.basin 0.5.0
 
 * **`estimate_qmed()` and `areal_reduction_factor()` are gone: use `qmed_cds()` and `feh_arf()` in

@@ -44,6 +44,6 @@ thiessen_weights(gauges, square)
 
 }
 \seealso{
-\code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}}, \code{\link[=gauge_to_catchment_weights]{gauge_to_catchment_weights()}}.
+\code{\link[=thiessen_polygons]{thiessen_polygons()}} for the areas themselves, \code{\link[=saar_adjusted_weights]{saar_adjusted_weights()}}, \code{\link[=gauge_to_catchment_weights]{gauge_to_catchment_weights()}}.
 \code{reach.forcing::areal_rainfall()} applies the weights.
 }
