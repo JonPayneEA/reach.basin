@@ -122,7 +122,10 @@ test_that("thiessen_polygons gives the areas behind the weights, and they save a
   expect_equal(unname(sf::st_bbox(p[2, ])[c("xmin", "xmax")]), c(0, 2000))
   expect_equal(sf::st_crs(p)$epsg, 27700L)
 
-  file <- file.path(withr::local_tempdir(), "thiessen.shp")
+  folder <- tempfile("thiessen-")
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  file <- file.path(folder, "thiessen.shp")
   sf::st_write(p, file, quiet = TRUE)
   expect_equal(sf::st_read(file, quiet = TRUE)$area_km2, c(80, 20))
 
